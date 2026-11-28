@@ -1,0 +1,56 @@
+name: Batch Pipeline - IDX Stock Fair Value (Weekly)
+
+on:
+  schedule:
+    # Setiap Sabtu jam 01:00 UTC (08:00 WIB)
+    - cron: '0 1 * * 6'
+  workflow_dispatch:
+    inputs:
+      target_sectors:
+        description: 'Sektor IDX (isi ALL atau pisahkan koma, misal: IDXTECHNO,IDXFINANCE)'
+        required: false
+        default: 'ALL'
+  push:
+    branches: [ main ]
+    paths:
+      - '03_data_engineering/batch-pipeline-idx-stock-fair-value/**'
+      - '.github/workflows/idx_stock_fair_value_weekly.yml'
+
+defaults:
+  run:
+    working-directory: 03_data_engineering/batch-pipeline-idx-stock-fair-value
+
+jobs:
+  run-valuation-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: '03_data_engineering/batch-pipeline-idx-stock-fair-value/requirements.txt'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ secrets.GCP_SA_KEY }}'
+
+      - name: Run Valuation & Load to BigQuery
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          BQ_DATASET: ${{ secrets.BQ_DATASET }}
+          TARGET_SECTORS: ${{ github.event.inputs.target_sectors || 'ALL' }}
+        run: python main.py
