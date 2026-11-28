@@ -52,7 +52,8 @@ clasp clone <SCRIPT_ID>  # atau clasp create --type webapp
 1. Buka `Code.js` → sesuaikan `CONFIG`:
    - `SPREADSHEET_ID` — ID Google Spreadsheet
    - `LOGO_FILE_ID` — File ID logo di Google Drive (sharing: Anyone with link → Viewer)
-2. Jalankan `setupDatabase()` sekali di Apps Script editor untuk membuat header sheet.
+2. Untuk mengaktifkan chatbot inventory, buka **Project Settings → Script Properties** lalu tambahkan key `NVIDIA_API_KEY` dengan value API key dari NVIDIA Build.
+3. Jalankan `setupDatabase()` sekali di Apps Script editor untuk membuat header sheet.
 
 ### Deploy
 ```bash

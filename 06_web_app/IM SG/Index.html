@@ -23,7 +23,7 @@
     #loginLogo { max-height:110px; max-width:150px; object-fit:contain; }
     /* ---- Shell ---- */
     #sidebar { background:var(--sg-navy); height:100vh; width:260px; position:fixed; top:0; left:0; display:flex; flex-direction:column; overflow:hidden; transition:transform .25s; z-index:1040; }
-    #sidebar .brand { flex:0 0 auto; text-align:center; padding:18px 12px; border-bottom:1px solid rgba(255,255,255,.12); }
+    #sidebar .brand { flex:0 0 auto; text-align:center; padding:18px 12px; background:var(--sg-navy); border-bottom:1px solid rgba(255,255,255,.12); }
     #menu { flex:1 1 auto; overflow-y:auto; padding-bottom:24px; }
     #sidebar .brand img { max-height:86px; max-width:140px; object-fit:contain; background:#fff; border-radius:8px; padding:4px; }
     #sidebar .brand .company { color:#fff; font-weight:700; margin-top:8px; letter-spacing:.5px; }
@@ -37,6 +37,75 @@
     .kpi-card { border:0; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
     .kpi-card .kpi-val { font-size:1.6rem; font-weight:700; color:var(--sg-navy); }
     .kpi-card .kpi-lbl { font-size:.72rem; color:#6c757d; text-transform:uppercase; letter-spacing:.5px; }
+    .dashboard-hero { position:relative; overflow:hidden; border:0; border-radius:16px; color:#fff; background:linear-gradient(135deg,#1f3a5f 0%,#2f6fb0 72%,#4f8fc9 100%); box-shadow:0 8px 20px rgba(31,58,95,.18); }
+    .dashboard-hero:after { content:''; position:absolute; width:220px; height:220px; right:-64px; top:-94px; border:28px solid rgba(255,255,255,.09); border-radius:50%; }
+    .dashboard-hero .hero-icon { width:48px; height:48px; display:grid; place-items:center; border-radius:14px; background:rgba(255,255,255,.16); font-size:1.35rem; }
+    .dashboard-hero .hero-kicker { color:#b9d7f4; font-size:.72rem; text-transform:uppercase; letter-spacing:1.2px; font-weight:700; }
+    .dashboard-hero h4 { font-weight:700; letter-spacing:-.2px; }
+    .dashboard-hero p { color:#e1effb; max-width:680px; }
+    .dashboard-tools { border:1px solid #e7edf4; border-radius:14px; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.04); }
+    .dashboard-tools .tool-title { color:var(--sg-navy); font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.7px; }
+    .dashboard-tools .form-label { color:#6c757d; font-weight:600; }
+    .kpi-card { position:relative; overflow:hidden; }
+    .kpi-card:before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--kpi-color,#2f6fb0); }
+    .kpi-card .kpi-icon { width:36px; height:36px; display:grid; place-items:center; border-radius:10px; color:var(--kpi-color,#2f6fb0); background:color-mix(in srgb,var(--kpi-color,#2f6fb0) 12%,#fff); font-size:1rem; }
+    .chart-card { min-height:270px; }
+    .chart-card canvas { height:190px !important; max-height:190px; }
+    .section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .section-heading h6 { color:var(--sg-navy); font-weight:700; margin:0; }
+    .section-heading .section-meta { color:#8a98a8; font-size:.75rem; }
+    .table-card { overflow:hidden; }
+    .table-card .table-wrap { overflow:auto; }
+    .table-card .table { margin-bottom:0; }
+    .table-card .table thead th { background:#f6f8fb; color:#566579; font-size:.72rem; text-transform:uppercase; letter-spacing:.4px; border-bottom:1px solid #e4eaf1; }
+    .table-card .table tbody tr:last-child td { border-bottom:0; }
+    .table-card .table tbody td { font-size:.82rem; }
+    .table-card .table tbody tr:hover td { background:#f8fbff; }
+    .dashboard-kaca-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(300px,1fr); gap:1rem; align-items:start; }
+    .dashboard-kaca-grid > .col-lg-8,
+    .dashboard-kaca-grid > .col-lg-4 { width:auto; min-width:0; }
+    .dashboard-kaca-grid > .col-lg-8 .table-wrap { min-width:0; overflow-x:auto; }
+    .status-heading { display:inline-flex; align-items:center; gap:7px; }
+    .status-heading:before { content:''; width:8px; height:8px; border-radius:50%; background:currentColor; }
+    #content .col-lg-4 .table-card .table-wrap { overflow:hidden; }
+    #content .col-lg-4 .table-card table { width:100% !important; min-width:0 !important; table-layout:fixed; }
+    #content .col-lg-4 .table-card th,
+    #content .col-lg-4 .table-card td { white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
+    /* ---- Inventory chatbot ---- */
+    #chatbot { position:fixed; right:22px; bottom:20px; z-index:1050; font-size:.86rem; }
+    #chatbotToggle { width:54px; height:54px; border:0; border-radius:50%; color:#fff; background:linear-gradient(135deg,#2f6fb0,#1f3a5f); box-shadow:0 8px 20px rgba(31,58,95,.28); }
+    #chatbotToggle:hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(31,58,95,.35); }
+    #chatbotPanel { width:360px; height:500px; display:flex; flex-direction:column; overflow:hidden; margin-bottom:12px; border:1px solid #e1e8f0; border-radius:16px; background:#fff; box-shadow:0 14px 40px rgba(24,45,70,.22); }
+    #chatbotPanel.d-none { display:none !important; }
+    .chatbot-head { display:flex; align-items:center; justify-content:space-between; padding:13px 15px; color:#fff; background:linear-gradient(135deg,#1f3a5f,#2f6fb0); }
+    .chatbot-head .bot-avatar { width:32px; height:32px; display:grid; place-items:center; border-radius:10px; background:rgba(255,255,255,.16); }
+    #chatMessages { flex:1; overflow:auto; padding:14px; background:#f7f9fc; }
+    .chat-msg { max-width:88%; margin-bottom:10px; padding:9px 11px; border-radius:12px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .chat-msg.bot { max-width:96%; margin-right:auto; color:#34465a; background:#fff; border:1px solid #e3eaf2; border-top-left-radius:4px; }
+    .chat-msg.user { margin-left:auto; color:#fff; background:#2f6fb0; border-top-right-radius:4px; }
+    .chat-msg table { width:100%; margin:7px 0 3px; border-collapse:collapse; font-size:.75rem; background:#fff; }
+    .chat-msg th, .chat-msg td { padding:5px 6px; text-align:left; vertical-align:top; border:1px solid #dbe4ee; word-break:normal; overflow-wrap:break-word; }
+    .chat-msg th:nth-child(1), .chat-msg td:nth-child(1) { width:22%; }
+    .chat-msg th:nth-child(2), .chat-msg td:nth-child(2) { width:38%; }
+    .chat-msg th:nth-child(3), .chat-msg td:nth-child(3) { width:40%; }
+    .chat-msg th { color:#24456f; background:#eef4fa; font-weight:700; }
+    .chat-msg h6 { margin:7px 0 4px; color:#24456f; font-size:.82rem; font-weight:700; }
+    .chat-msg ul { margin:4px 0 4px 17px; padding:0; }
+    .chatbot-compose { padding:10px; border-top:1px solid #e8edf3; background:#fff; }
+    .chatbot-compose textarea { resize:none; min-height:42px; max-height:90px; }
+    @media (max-width:576px){ #chatbot { right:12px; bottom:12px; } #chatbotPanel { width:min(360px,calc(100vw - 24px)); height:min(500px,70vh); } }
+    @media (max-width:768px){
+      .dashboard-hero h4 { font-size:1.1rem; }
+      .chart-card { min-height:0; }
+      #content .col-lg-4 .table-card table { width:100% !important; min-width:0 !important; table-layout:fixed; }
+      #content .col-lg-4 .table-card th,
+      #content .col-lg-4 .table-card td { white-space:normal; overflow-wrap:anywhere; word-break:break-word; padding:.45rem .3rem; font-size:.72rem; }
+      #content .col-lg-4 .table-card th:nth-child(1), #content .col-lg-4 .table-card td:nth-child(1) { width:39%; }
+      #content .col-lg-4 .table-card th:nth-child(2), #content .col-lg-4 .table-card td:nth-child(2) { width:27%; }
+      #content .col-lg-4 .table-card th:nth-child(3), #content .col-lg-4 .table-card td:nth-child(3) { width:17%; }
+      #content .col-lg-4 .table-card th:nth-child(4), #content .col-lg-4 .table-card td:nth-child(4) { width:17%; }
+      .dashboard-kaca-grid { grid-template-columns:1fr; }
+    }
     .card-pane { border:0; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
     /* Highlight baris (sesuai SRS) */
     .row-empty>td { background-color:#ffc2d1 !important; }
@@ -60,7 +129,7 @@
 <div id="loginScreen">
   <div class="card">
     <div class="card-body p-4 text-center">
-      <img id="loginLogo" src="" alt="Super Store logo" class="mb-2">
+      <img id="loginLogo" src="" alt="Super Glass logo" class="mb-2">
       <h5 class="fw-bold mb-0" id="loginCompany">Super Glass</h5>
       <div class="text-muted small mb-3" id="loginApp">Inventory Management - SG</div>
       <div id="loginAlert"></div>
@@ -83,7 +152,7 @@
 <div id="app" class="d-none">
   <nav id="sidebar">
     <div class="brand">
-      <img id="sideLogo" src="" alt="Super Store logo">
+      <img id="sideLogo" src="" alt="Super Glass logo">
       <div class="company" id="sideCompany">Super Glass</div>
       <div class="app" id="sideApp">Inventory Management - SG</div>
     </div>
@@ -106,6 +175,28 @@
     <div id="toastZone" style="position:fixed;top:16px;right:16px;z-index:2000;min-width:300px"></div>
 
     <div id="content"></div>
+
+    <!-- chatbot inventory -->
+    <div id="chatbot" class="d-none">
+      <div id="chatbotPanel" class="d-none">
+        <div class="chatbot-head">
+          <div class="d-flex align-items-center gap-2">
+            <div class="bot-avatar"><i class="bi bi-stars"></i></div>
+            <div><div class="fw-semibold">SG Inventory Assistant</div><div class="small opacity-75">Tanya data kaca & pallet</div></div>
+          </div>
+          <button type="button" class="btn btn-sm text-white" id="chatClose" aria-label="Tutup chatbot"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div id="chatMessages"></div>
+        <form id="chatForm" class="chatbot-compose">
+          <div class="input-group">
+            <textarea id="chatInput" class="form-control form-control-sm" rows="1" placeholder="Contoh: berapa stok kaca kategori Clear?" aria-label="Pertanyaan chatbot"></textarea>
+            <button class="btn btn-primary" type="submit" id="chatSend" style="background:var(--sg-navy);border:0"><i class="bi bi-send"></i></button>
+          </div>
+          <div class="text-muted mt-1" style="font-size:.68rem">Jawaban berdasarkan data yang tersedia di sistem.</div>
+        </form>
+      </div>
+      <button type="button" id="chatbotToggle" aria-label="Buka chatbot"><i class="bi bi-chat-dots-fill fs-5"></i></button>
+    </div>
   </div>
 </div>
 
@@ -134,7 +225,9 @@ const STATE = {
   token: localStorage.getItem('sg_token') || '',
   profile: null,
   master: null,
-  cache: {}      // cache data sheet sesi ini (kurangi panggilan backend)
+  cache: {},     // cache data sheet sesi ini (kurangi panggilan backend)
+  chatHistory: [],
+  chatReady: false
 };
 
 /* ===================== TOAST / ALERT ===================== */
@@ -148,6 +241,89 @@ function toast(message, type){
     '<button class="btn-close btn-close-white me-2 m-auto" onclick="this.closest(\'.toast\').remove()"></button></div>';
   document.getElementById('toastZone').appendChild(el);
   setTimeout(()=>{ if(el.parentNode) el.remove(); }, 6000);
+}
+
+/* ===================== INVENTORY CHATBOT ===================== */
+function chatEsc(text){
+  return String(text==null?'':text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function chatMarkdown(text){
+  const lines=String(text||'').split(/\r?\n/), out=[];
+  let i=0;
+  while(i<lines.length){
+    const line=lines[i].trim();
+    const isTable=line.indexOf('|')===0 && i+1<lines.length && /^\|?\s*:?-{3,}/.test(lines[i+1].trim());
+    if(isTable){
+      const cells=s=>s.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(x=>chatEsc(x.trim()));
+      const head=cells(lines[i]); i+=2; const body=[];
+      while(i<lines.length && lines[i].trim().indexOf('|')===0){ body.push(cells(lines[i])); i++; }
+      out.push('<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+head.map((_,n)=>'<td>'+(row[n]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>');
+      continue;
+    }
+    const heading=lines[i].match(/^\s*#{1,3}\s+(.+)$/);
+    if(heading){
+      out.push('<h6>'+chatEsc(heading[1]).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')+'</h6>');
+      i++; continue;
+    }
+    if(/^\s*[-*]\s+/.test(lines[i])){
+      const items=[];
+      while(i<lines.length && /^\s*[-*]\s+/.test(lines[i])){ items.push(lines[i].replace(/^\s*[-*]\s+/,'')); i++; }
+      out.push('<ul>'+items.map(x=>'<li>'+chatEsc(x).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')+'</li>').join('')+'</ul>');
+      continue;
+    }
+    const safe=chatEsc(lines[i]).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+    out.push(safe||''); i++;
+  }
+  return out.join('<br>');
+}
+function addChatMessage(text, role, id){
+  const box=document.getElementById('chatMessages');
+  const el=document.createElement('div');
+  el.className='chat-msg '+(role==='user'?'user':'bot');
+  if(id) el.id=id;
+  if(role==='user') el.textContent=text; else el.innerHTML=chatMarkdown(text);
+  box.appendChild(el);
+  box.scrollTop=box.scrollHeight;
+  return el;
+}
+function initChatbot(){
+  const root=document.getElementById('chatbot');
+  if(!root) return;
+  root.classList.remove('d-none');
+  if(STATE.chatReady) return;
+  STATE.chatReady=true;
+  const panel=document.getElementById('chatbotPanel');
+  const input=document.getElementById('chatInput');
+  const form=document.getElementById('chatForm');
+  addChatMessage('Halo! Saya bisa membantu menjawab pertanyaan tentang stok kaca, pallet, transaksi, dan status inventory.', 'bot');
+  document.getElementById('chatbotToggle').addEventListener('click',()=>{
+    panel.classList.toggle('d-none');
+    if(!panel.classList.contains('d-none')) input.focus();
+  });
+  document.getElementById('chatClose').addEventListener('click',()=>panel.classList.add('d-none'));
+  input.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); form.requestSubmit(); } });
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const question=input.value.trim();
+    if(!question) return;
+    input.value='';
+    addChatMessage(question,'user');
+    STATE.chatHistory.push({role:'user',content:question});
+    const send=document.getElementById('chatSend');
+    send.disabled=true;
+    const loadingId='chatLoading'+Date.now();
+    addChatMessage('Sedang membaca data sistem...','bot',loadingId);
+    gas('askNvidiaChat',STATE.token,question,STATE.chatHistory.slice(-6)).then(raw=>{
+      const res=(typeof raw==='string')?JSON.parse(raw):raw;
+      const loading=document.getElementById(loadingId); if(loading) loading.remove();
+      if(!res||!res.ok){ addChatMessage((res&&res.message)||'Chatbot belum dapat menjawab saat ini.','bot'); return; }
+      addChatMessage(res.answer,'bot');
+      STATE.chatHistory.push({role:'assistant',content:res.answer});
+    }).catch(err=>{
+      const loading=document.getElementById(loadingId); if(loading) loading.remove();
+      addChatMessage('Gagal menghubungi chatbot: '+(err.message||err),'bot');
+    }).finally(()=>{ send.disabled=false; input.focus(); });
+  });
 }
 
 /* =====================================================================
@@ -250,6 +426,7 @@ function buildMenu(){
 function startApp(){
   document.getElementById('loginScreen').classList.add('d-none');
   document.getElementById('app').classList.remove('d-none');
+  initChatbot();
   document.getElementById('who').textContent = STATE.profile.username+' ('+STATE.profile.role+')';
   buildMenu();
   // Ambil masterdata sekali untuk seluruh form & dropdown
@@ -416,22 +593,23 @@ PAGES['dash-kaca'] = function(){
 
     // 3. Render Kerangka UI
     document.getElementById('content').innerHTML =
+      '<div class="dashboard-hero mb-3"><div class="card-body p-4 position-relative"><div class="d-flex align-items-start gap-3"><div class="hero-icon"><i class="bi bi-grid-1x2-fill"></i></div><div><div class="hero-kicker">Inventory overview</div><h4 class="mb-1">Dashboard Kaca</h4><p class="mb-0 small">Pantau ketersediaan, produk expired, dan kebutuhan replenishment kaca dalam satu tampilan.</p></div></div></div></div>'+
       '<div class="row g-3 mb-3" id="kpis"></div>'+
-      '<div class="card card-pane mb-3"><div class="card-body"><div class="row" id="dkSlicers"></div></div></div>'+
+      '<div class="dashboard-tools mb-3"><div class="card-body p-3"><div class="d-flex align-items-center justify-content-between mb-2"><div class="tool-title"><i class="bi bi-funnel me-1"></i>Filter tampilan</div><button type="button" class="btn btn-sm btn-light text-primary" id="dkReset"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button></div><div class="row" id="dkSlicers"></div></div></div>'+
       '<div class="row g-3 mb-3">'+
-        '<div class="col-md-3"><div class="card card-pane"><div class="card-body"><h6 class="small text-muted mb-0">Inventory vs Kategori</h6><div class="small fw-semibold text-dark mb-1" id="pc1t"></div><canvas id="pc1"></canvas></div></div></div>'+
-        '<div class="col-md-3"><div class="card card-pane"><div class="card-body"><h6 class="small text-muted mb-0">Inventory vs A-B-C</h6><div class="small fw-semibold text-dark mb-1" id="pc2t"></div><canvas id="pc2"></canvas></div></div></div>'+
-        '<div class="col-md-3"><div class="card card-pane"><div class="card-body"><h6 class="small text-muted mb-0">Expired vs Kategori</h6><div class="small fw-semibold text-dark mb-1" id="pc3t"></div><canvas id="pc3"></canvas></div></div></div>'+
-        '<div class="col-md-3"><div class="card card-pane"><div class="card-body"><h6 class="small text-muted mb-0">BS Qty vs Kategori</h6><div class="small fw-semibold text-dark mb-1" id="pc4t"></div><canvas id="pc4"></canvas></div></div></div>'+
+        '<div class="col-md-3"><div class="card card-pane chart-card"><div class="card-body"><div class="section-heading"><h6>Inventory vs Kategori</h6><i class="bi bi-pie-chart text-primary"></i></div><div class="small fw-semibold text-dark mb-1" id="pc1t"></div><canvas id="pc1"></canvas></div></div></div>'+
+        '<div class="col-md-3"><div class="card card-pane chart-card"><div class="card-body"><div class="section-heading"><h6>Inventory vs A-B-C</h6><i class="bi bi-pie-chart text-primary"></i></div><div class="small fw-semibold text-dark mb-1" id="pc2t"></div><canvas id="pc2"></canvas></div></div></div>'+
+        '<div class="col-md-3"><div class="card card-pane chart-card"><div class="card-body"><div class="section-heading"><h6>Expired vs Kategori</h6><i class="bi bi-exclamation-triangle text-warning"></i></div><div class="small fw-semibold text-dark mb-1" id="pc3t"></div><canvas id="pc3"></canvas></div></div></div>'+
+        '<div class="col-md-3"><div class="card card-pane chart-card"><div class="card-body"><div class="section-heading"><h6>BS Qty vs Kategori</h6><i class="bi bi-box-seam text-success"></i></div><div class="small fw-semibold text-dark mb-1" id="pc4t"></div><canvas id="pc4"></canvas></div></div></div>'+
       '</div>'+
-      '<div class="row g-3">'+
-        '<div class="col-lg-8"><div class="card card-pane"><div class="card-body table-responsive"><h6>Inventaris Kaca</h6>'+
+      '<div class="dashboard-kaca-grid">'+
+        '<div class="col-lg-8"><div class="card card-pane table-card"><div class="card-body p-0"><div class="section-heading px-3 pt-3 pb-2"><h6><i class="bi bi-table me-2 text-primary"></i>Inventaris Kaca</h6><span class="section-meta">Detail per SKU</span></div><div class="table-wrap px-3 pb-3">'+
           '<table class="table table-sm table-hover"><thead class="table-light"><tr><th>SKU</th><th>Kategori</th><th>Item Name</th><th>Total In</th><th>Total Out</th><th>Current Inv</th><th>% Avail</th><th>Expired</th><th>SS</th></tr></thead><tbody id="dkMain"></tbody></table></div></div></div>'+
         '<div class="col-lg-4">'+
-          '<div class="card card-pane mb-3"><div class="card-body table-responsive"><h6 class="text-danger">List Stock Out</h6>'+
-            '<table class="table table-sm"><thead class="table-light"><tr><th>SKU</th><th>Kategori</th><th>SS</th><th>A-B-C</th></tr></thead><tbody id="dkOut"></tbody></table></div></div>'+
-          '<div class="card card-pane"><div class="card-body table-responsive"><h6 class="text-warning">Di Bawah SS</h6>'+
-            '<table class="table table-sm"><thead class="table-light"><tr><th>SKU</th><th>Kategori</th><th>Current Inv</th><th>SS</th><th>A-B-C</th></tr></thead><tbody id="dkUnder"></tbody></table></div></div>'+
+          '<div class="card card-pane table-card mb-3"><div class="card-body p-0"><div class="section-heading px-3 pt-3 pb-2"><h6 class="status-heading text-danger">List Stock Out</h6><span class="section-meta">Perlu perhatian</span></div><div class="table-wrap px-3 pb-3">'+
+            '<table class="table table-sm"><thead class="table-light"><tr><th>SKU</th><th>Kategori</th><th>SS</th><th>A-B-C</th></tr></thead><tbody id="dkOut"></tbody></table></div></div></div>'+
+          '<div class="card card-pane table-card"><div class="card-body p-0"><div class="section-heading px-3 pt-3 pb-2"><h6 class="status-heading text-warning">Di Bawah SS</h6><span class="section-meta">Replenishment</span></div><div class="table-wrap px-3 pb-3">'+
+            '<table class="table table-sm"><thead class="table-light"><tr><th>SKU</th><th>Kategori</th><th>Current Inv</th><th>SS</th><th>A-B-C</th></tr></thead><tbody id="dkUnder"></tbody></table></div></div></div>'+
         '</div>'+
       '</div>';
 
@@ -451,9 +629,9 @@ PAGES['dash-kaca'] = function(){
     const pie=(id,obj)=>{ const c=document.getElementById(id); if(charts[id])charts[id].destroy();
       const vals=Object.values(obj); const total=vals.reduce((a,b)=>a+b,0);
       const tEl=document.getElementById(id+'t'); if(tEl) tEl.textContent='Total Qty: '+total.toLocaleString('id-ID');
-      charts[id]=new Chart(c,{type:'pie',data:{labels:Object.keys(obj),datasets:[{data:vals,
-      backgroundColor:['#2f6fb0','#1f3a5f','#7fb1de','#a3c4e0','#f2a65a','#e76f51','#90be6d','#577590']}]},
-      options:{plugins:{legend:{labels:{font:{size:9}}}}}}); 
+      charts[id]=new Chart(c,{type:'doughnut',data:{labels:Object.keys(obj),datasets:[{data:vals,
+      backgroundColor:['#3678b8','#24456f','#75acd8','#a8c9e2','#f2a65a','#e76f51','#82b56f','#647f9e'],borderColor:'#fff',borderWidth:3}]},
+      options:{cutout:'62%',maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{font:{size:10},padding:12,usePointStyle:true,pointStyle:'circle'}}}}});
     };
 
     // 6. Logika Filter & Update Data
@@ -488,11 +666,11 @@ PAGES['dash-kaca'] = function(){
       const stockout = data.filter(r=>{ const v=r['Current Inventory']; return v!==''&&v!==null&&num(v)===0; }).length;
       
       document.getElementById('kpis').innerHTML = [
-        ['Total Current Inventory',totInv.toLocaleString('id-ID')],
-        ['Total Expired Qty',totExp.toLocaleString('id-ID')],
-        ['Total BS Qty',totBs.toLocaleString('id-ID')],
-        ['Total Stockout SKU',stockout]
-      ].map(k=>'<div class="col-md-3"><div class="card kpi-card"><div class="card-body"><div class="kpi-lbl">'+k[0]+'</div><div class="kpi-val">'+k[1]+'</div></div></div></div>').join('');
+        ['Total Current Inventory',totInv.toLocaleString('id-ID'),'bi-boxes','#2f6fb0'],
+        ['Total Expired Qty',totExp.toLocaleString('id-ID'),'bi-exclamation-octagon','#e76f51'],
+        ['Total BS Qty',totBs.toLocaleString('id-ID'),'bi-box-seam','#90be6d'],
+        ['Total Stockout SKU',stockout,'bi-slash-circle','#f2a65a']
+      ].map(k=>'<div class="col-sm-6 col-xl-3"><div class="card kpi-card" style="--kpi-color:'+k[3]+'"><div class="card-body d-flex align-items-center justify-content-between"><div><div class="kpi-lbl">'+k[0]+'</div><div class="kpi-val">'+k[1]+'</div></div><div class="kpi-icon"><i class="bi '+k[2]+'"></i></div></div></div></div>').join('');
 
       // Render Grafik
       pie('pc1',groupSum(data,'Kategori','Current Inventory'));
@@ -522,6 +700,7 @@ PAGES['dash-kaca'] = function(){
 
     // Binding events Select2 untuk mengupdate UI saat ada pilihan yang dicentang/dihapus
     $('.s2').on('change', draw); 
+    document.getElementById('dkReset').addEventListener('click',()=>{ $('#dkSku,#dkKat,#dkJenis,#dkUkuran,#dkAbc').val(null).trigger('change'); });
     
     draw();
   }).catch(e=>document.getElementById('content').innerHTML='<div class="alert alert-danger">'+e.message+'</div>');
@@ -817,10 +996,13 @@ function ksjTab(which){
   document.getElementById('tabIn').classList.toggle('active',which==='in');
   document.getElementById('tabOut').classList.toggle('active',which==='out');
   const k=window._ksj;
+  // Nama kolom backend tetap memakai "KIK"; yang diubah hanya label tampilan
+  // pada halaman Kontrol SJ Pallet agar istilah operasional yang terlihat adalah "DC".
+  const displayLabel = text => k.label==='Pallet' ? String(text).replace(/\bKIK\b/g,'DC') : text;
   document.getElementById('ksjTitle').textContent =
     'Sub Menu: Tabel '+(which==='in'?'Inbound':'Outbound')+' '+k.label+' SG';
-  const cols=(which==='in'?k.inCols:k.outCols).map(c=>({key:c,label:c}));
-  const slicers=(which==='in'?k.inSlicers:k.outSlicers);
+  const cols=(which==='in'?k.inCols:k.outCols).map(c=>({key:c,label:displayLabel(c)}));
+  const slicers=(which==='in'?k.inSlicers:k.outSlicers).map(s=>Object.assign({},s,{label:displayLabel(s.label)}));
   // Kontrol SJ: tampilkan SELURUH kolom PRD apa adanya (jangan buang kolom yang
   // belum ada datanya) supaya layout tabel persis seperti spesifikasi.
   renderGenericInto('ksjArea', k.sheet, cols, slicers, true);
@@ -873,22 +1055,24 @@ PAGES['dash-pallet']=function(){
     const invKey = has('Inventory')?'Inventory':(has('Current Inventory')?'Current Inventory':'Inventory');
     const cols=[['Jenis Pallet','Jenis Pallet'],['SKU Pallet','SKU Pallet'],['Supplier','Supplier'],['Check In','Check In'],['Check Out','Check Out'],[invKey,'Current Inventory']].filter(c=>has(c[0]));
 
-    const pieCard=(id,title)=>'<div class="col-md-4"><div class="card card-pane"><div class="card-body"><h6 class="small text-muted mb-0">'+title+'</h6><div class="small fw-semibold text-dark mb-1" id="'+id+'t"></div><canvas id="'+id+'"></canvas></div></div></div>';
+    const pieCard=(id,title,icon)=>'<div class="col-md-4"><div class="card card-pane chart-card"><div class="card-body"><div class="section-heading"><h6>'+title+'</h6><i class="bi '+(icon||'bi-pie-chart')+' text-primary"></i></div><div class="small fw-semibold text-dark mb-1" id="'+id+'t"></div><canvas id="'+id+'"></canvas></div></div></div>';
     document.getElementById('content').innerHTML=
+      '<div class="dashboard-hero mb-3"><div class="card-body p-4 position-relative"><div class="d-flex align-items-start gap-3"><div class="hero-icon"><i class="bi bi-stack"></i></div><div><div class="hero-kicker">Warehouse overview</div><h4 class="mb-1">Dashboard Pallet</h4><p class="mb-0 small">Lihat posisi stok pallet, distribusi supplier, dan komposisi pallet yang tersedia.</p></div></div></div></div>'+
       '<div class="row g-3 mb-3" id="dpKpi"></div>'+
-      '<div class="card card-pane mb-3"><div class="card-body"><div class="row">'+sl+'</div></div></div>'+
+      '<div class="dashboard-tools mb-3"><div class="card-body p-3"><div class="d-flex align-items-center justify-content-between mb-2"><div class="tool-title"><i class="bi bi-funnel me-1"></i>Filter tampilan</div><button type="button" class="btn btn-sm btn-light text-primary" id="dpReset"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button></div><div class="row">'+sl+'</div></div></div>'+
       '<div class="row g-3 mb-3">'+
-        (has('Supplier')?pieCard('dpc1','Inventory vs Supplier'):'')+
-        pieCard('dpc2','Inventory vs Jenis Pallet')+
-        pieCard('dpc3','Inventory vs Merk')+
+        (has('Supplier')?pieCard('dpc1','Inventory vs Supplier','bi-buildings'):'')+
+        pieCard('dpc2','Inventory vs Jenis Pallet','bi-layers')+
+        pieCard('dpc3','Inventory vs Merk','bi-tags')+
       '</div>'+
-      '<div class="card card-pane"><div class="card-body table-responsive"><table class="table table-sm table-hover"><thead class="table-light"><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr></thead><tbody id="dpBody"></tbody></table></div></div>';
+      '<div class="card card-pane table-card"><div class="card-body p-0"><div class="section-heading px-3 pt-3 pb-2"><h6><i class="bi bi-table me-2 text-primary"></i>Ringkasan Inventory Pallet</h6><span class="section-meta">Detail per jenis / SKU</span></div><div class="table-wrap px-3 pb-3"><table class="table table-sm table-hover"><thead class="table-light"><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr></thead><tbody id="dpBody"></tbody></table></div></div></div>';
     $('.s2').select2({width:'100%'});
+    document.getElementById('dpReset').addEventListener('click',()=>{ $('#dpJenis,#dpSku,#dpSup').val('').trigger('change'); });
     let charts={};
     const pie=(id,obj)=>{ const c=document.getElementById(id); if(!c)return; if(charts[id])charts[id].destroy();
       const vals=Object.values(obj); const total=vals.reduce((a,b)=>a+b,0);
       const tEl=document.getElementById(id+'t'); if(tEl) tEl.textContent='Total Qty: '+total.toLocaleString('id-ID');
-      charts[id]=new Chart(c,{type:'pie',data:{labels:Object.keys(obj),datasets:[{data:vals,backgroundColor:['#2f6fb0','#1f3a5f','#7fb1de','#f2a65a','#90be6d','#577590','#e76f51']}]},options:{plugins:{legend:{labels:{font:{size:9}}}}}}); };
+      charts[id]=new Chart(c,{type:'doughnut',data:{labels:Object.keys(obj),datasets:[{data:vals,backgroundColor:['#3678b8','#24456f','#75acd8','#f2a65a','#82b56f','#647f9e','#e76f51'],borderColor:'#fff',borderWidth:3}]},options:{cutout:'62%',maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{font:{size:10},padding:12,usePointStyle:true,pointStyle:'circle'}}}}}); };
     const groupSum=(d,k)=>{ const m={}; d.forEach(r=>{const key=String(r[k]||'(kosong)'); m[key]=(m[key]||0)+num(r[invKey]);}); return m; };
     // Inventory per Merk dihitung dari In-Out Pallet (Status In − Out). Hanya nilai > 0.
     const merkInv=()=>{ const m={}; ioRows.forEach(r=>{ const k=String(r['Merk']||'(kosong)'); const q=num(r['Qty']); const st=String(r['Status']||'').toLowerCase(); if(!(k in m))m[k]=0; if(st.indexOf('in')===0)m[k]+=q; else if(st.indexOf('out')===0)m[k]-=q; });
@@ -898,7 +1082,13 @@ PAGES['dash-pallet']=function(){
       const g=(id,col)=>{const e=document.getElementById(id); if(e&&e.value) data=data.filter(r=>String(r[col])==e.value);};
       g('dpJenis','Jenis Pallet'); g('dpSku','SKU Pallet'); g('dpSup','Supplier');
       const tot=data.reduce((s,r)=>s+num(r[invKey]),0);
-      document.getElementById('dpKpi').innerHTML='<div class="col-md-4"><div class="card kpi-card"><div class="card-body"><div class="kpi-lbl">Total Inventory Pallet</div><div class="kpi-val">'+tot.toLocaleString('id-ID')+'</div></div></div></div>';
+      const active=data.filter(r=>num(r[invKey])>0).length;
+      const empty=data.filter(r=>num(r[invKey])<=0).length;
+      document.getElementById('dpKpi').innerHTML=[
+        ['Total Inventory Pallet',tot.toLocaleString('id-ID'),'bi-stack','#2f6fb0'],
+        ['SKU / Jenis Aktif',active,'bi-check2-circle','#90be6d'],
+        ['SKU Kosong',empty,'bi-exclamation-circle','#f2a65a']
+      ].map(k=>'<div class="col-sm-6 col-xl-4"><div class="card kpi-card" style="--kpi-color:'+k[3]+'"><div class="card-body d-flex align-items-center justify-content-between"><div><div class="kpi-lbl">'+k[0]+'</div><div class="kpi-val">'+k[1]+'</div></div><div class="kpi-icon"><i class="bi '+k[2]+'"></i></div></div></div></div>').join('');
       if(has('Supplier')) pie('dpc1',groupSum(data,'Supplier'));
       pie('dpc2',groupSum(data,'Jenis Pallet'));
       pie('dpc3',merkInv());

@@ -73,6 +73,7 @@ def calc_fundamental_score(
 
         contribution = (score * weight * 20.0) if score is not None else 0.0
         components[item["label"]] = {
+            "kategori": item["kategori"],
             "raw": raw,
             "skor_1to5": score,
             "bobot": weight,

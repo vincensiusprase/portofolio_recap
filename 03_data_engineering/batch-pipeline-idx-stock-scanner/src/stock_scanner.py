@@ -39,12 +39,15 @@ TL_MULT = 1.0
 TL_CALC_METHOD = "Atr"
 
 # Filter likuiditas pra-eksekusi (nilai transaksi dalam IDR, harga IDX dalam IDR).
-# Naikkan MIN_MEDIAN_TURNOVER_5D ke 5_000_000_000 untuk ukuran posisi lebih besar.
+# Minimal harga 60.0 untuk menghindari saham papan pemantauan khusus / FCA (< Rp50).
 LIQUIDITY_MIN_MEDIAN_TURNOVER_5D = 1_000_000_000.0
-LIQUIDITY_MIN_PRICE = 20.0
+LIQUIDITY_MIN_PRICE = 60.0
 LIQUIDITY_MAX_STALE_DAYS = 5
 LIQUIDITY_LIMIT_MOVE_PCT = 0.20
 LIQUIDITY_MAX_LIMIT_MOVE_DAYS_20D = 3
+
+# Parameter risiko internal untuk pembobotan skor (tidak menambah kolom output)
+MAX_SL_TOLERANCE_PCT = 10.0
 
 BQ_SCHEMA = [
     {"name": "scan_date", "type": "DATE", "mode": "REQUIRED"},
@@ -308,15 +311,18 @@ def calculate_leg(df, size):
     high = df["High"].to_numpy()
     low = df["Low"].to_numpy()
     leg = np.zeros(len(df), dtype=int)
+    curr_leg = 0
 
     for i in range(size, len(df)):
         prev_high_window = high[max(0, i - size): i]
         prev_low_window = low[max(0, i - size): i]
 
         if len(prev_high_window) > 0 and high[i] > np.max(prev_high_window):
-            leg[i] = 0
+            curr_leg = 0
         elif len(prev_low_window) > 0 and low[i] < np.min(prev_low_window):
-            leg[i] = 1
+            curr_leg = 1
+
+        leg[i] = curr_leg
 
     return pd.Series(leg, index=df.index)
 
@@ -529,17 +535,19 @@ def calculate_premium_discount_zones(df, trailing_top=None, trailing_bottom=None
     else:
         trailing_bottom = float(trailing_bottom)
 
+    rng = trailing_top - trailing_bottom
     return {
         "trailing_top": trailing_top,
         "trailing_bottom": trailing_bottom,
         "premium_top": trailing_top,
-        "premium_bottom": 0.95 * trailing_top + 0.05 * trailing_bottom,
-        "eq_top": 0.525 * trailing_top + 0.475 * trailing_bottom,
-        "eq_bottom": 0.525 * trailing_bottom + 0.475 * trailing_top,
-        "equilibrium": (trailing_top + trailing_bottom) / 2,
-        "discount_top": 0.95 * trailing_bottom + 0.05 * trailing_top,
+        "premium_bottom": trailing_bottom + 0.618 * rng,
+        "eq_top": trailing_bottom + 0.525 * rng,
+        "eq_bottom": trailing_bottom + 0.475 * rng,
+        "equilibrium": trailing_bottom + 0.50 * rng,
+        "discount_top": trailing_bottom + 0.382 * rng,
         "discount_bottom": trailing_bottom,
     }
+
 
 def get_cross_age(df, signal_col, target=1):
     """Umur (bar) sejak cross terakhir bernilai `target`. None jika belum pernah."""
@@ -549,6 +557,7 @@ def get_cross_age(df, signal_col, target=1):
             return int(age)
     return None
 
+
 def get_last_ob_range(obs, ob_type, active_only=False):
     """Range (low, high) OB terakhir bertipe tertentu; None jika tidak ada."""
     matched = [ob for ob in obs if ob.get("type") == ob_type and (ob["active"] or not active_only)]
@@ -556,6 +565,7 @@ def get_last_ob_range(obs, ob_type, active_only=False):
         return None, None
     last = max(matched, key=lambda ob: ob["ob_idx"])
     return round(float(last["ob_low"]), 2), round(float(last["ob_high"]), 2)
+
 
 def get_price_zone(price, zones):
     if price >= zones["premium_bottom"]:
@@ -640,6 +650,7 @@ def calculate_trendlines(df, length=14, mult=1.0, calc_method="Atr"):
     df["TL_Breakout"] = tl_breakout
     return df
 
+
 def passes_liquidity_filter(df, execution_time):
     """Filter pra-eksekusi: tolak saham tidak liquid. Return (lolos, alasan)."""
     if "Volume" not in df.columns:
@@ -674,6 +685,7 @@ def passes_liquidity_filter(df, execution_time):
 
     return True, "lolos"
 
+
 def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=None, active_fvg=None, all_obs=None):
     if active_obs is None:
         active_obs = []
@@ -687,15 +699,12 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     ott_today = float(df["OTT"].iloc[-1])
     wt1_today = float(df["WT1"].iloc[-1])
     wt2_today = float(df["WT2"].iloc[-1])
-    wt1_prev = float(df["WT1"].iloc[-2])
-    wt2_prev = float(df["WT2"].iloc[-2])
     trend = "UPTREND" if var_today > ott_today else "DOWNTREND"
 
     zones = calculate_premium_discount_zones(df)
     swing_strength = calculate_swing_strength(df)
     price_zone = get_price_zone(price_today, zones)
     is_discount = price_today <= zones["discount_top"]
-    is_premium = price_today >= zones["premium_bottom"]
 
     ott_cross_age = get_cross_age(df, "OTT_Cross", target=1)
     wt_cross_age = get_cross_age(df, "WT_Cross_Signal", target=1)
@@ -724,6 +733,32 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     wt_cross_today = int(df["WT_Cross_Signal"].iloc[-1])
     wt_cross_bullish = wt_cross_today == 1
 
+    # Toleransi cross bullish WT maksimal 2 bar terakhir selama WT1 masih > WT2
+    wt_cross_recent = (
+        wt_cross_age is not None
+        and wt_cross_age <= 2
+        and wt1_today > wt2_today
+    )
+
+    # Rasio lonjakan volume 20 hari (variabel internal untuk konfirmasi momentum)
+    vol_today = float(df["Volume"].iloc[-1]) if "Volume" in df.columns else 0.0
+    vol_ma20 = float(df["Volume"].tail(20).mean()) if "Volume" in df.columns else 0.0
+    vol_ratio = (vol_today / vol_ma20) if vol_ma20 > 0 else 0.0
+
+    # Kalkulasi jarak SL teknikal (variabel internal untuk menjaga batas SL <= 10%)
+    matched_bull_obs = [ob for ob in bullish_ob if ob["ob_low"] <= price_today <= ob["ob_high"]]
+    if matched_bull_obs:
+        ob_floor = min(ob["ob_low"] for ob in matched_bull_obs)
+    else:
+        below_obs = [ob["ob_low"] for ob in bullish_ob if ob["ob_low"] < price_today]
+        ob_floor = max(below_obs) if below_obs else zones["discount_bottom"]
+
+    sl_price = ob_floor * 0.99  # Buffer 1% di bawah batas bawah OB
+    if price_today > 0 and sl_price < price_today:
+        sl_pct = ((price_today - sl_price) / price_today) * 100.0
+    else:
+        sl_pct = MAX_SL_TOLERANCE_PCT
+
     smc_status = "⚪ Outside SMC Confluence"
     if bull_ob_active:
         smc_status = "🟢 Bullish OB Active"
@@ -734,21 +769,23 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     elif bear_fvg_active:
         smc_status = "🔴 Bearish FVG Active"
 
-    # --- SKOR 0-100 (long-only, tanpa short karena IDX tidak ada short selling) ---
-    # Bobot: Discount 35 + WaveTrend cross bullish 30 + Uptrend OTT 20
-    #        + Buffered SMC 10 + Breakout trendline 5
+    # --- SKOR 0-100 (long-only) ---
+    # Bobot: Discount 30 + WT Cross segar 25 + Uptrend OTT 20 + Bullish OB 10
+    #        + Volume Spike (>=1.5x) 10 + Breakout Trendline 5 - Penalti SL > 10% (-10)
     score = 0
-    score += 35 if is_discount else 0
-    score += 30 if wt_cross_bullish else 0
+    score += 30 if is_discount else 0
+    score += 25 if wt_cross_recent else 0
     score += 20 if trend == "UPTREND" else 0
-    if is_discount and trend == "UPTREND" and bull_ob_active:
-        score += 10
+    score += 10 if bull_ob_active else 0
+    score += 10 if vol_ratio >= 1.5 else 0
     score += 5 if tl_breakout_today == 1 else 0
+    if sl_pct > MAX_SL_TOLERANCE_PCT:
+        score -= 10
     score = int(max(0, min(100, score)))
 
-    # Gate: sinyal beli hanya jika harga di discount DAN ada persilangan bullish WT
-    if is_discount and wt_cross_bullish:
-        if score >= 80:
+    # Gate eksekusi: Discount + WT Cross segar + (Uptrend ATAU Volume Spike >= 1.5x)
+    if is_discount and wt_cross_recent and (trend == "UPTREND" or vol_ratio >= 1.5):
+        if score >= 80 and sl_pct <= MAX_SL_TOLERANCE_PCT:
             action = "🔥 SNIPER BUY"
         elif score >= 60:
             action = "🟢 BUY"
@@ -979,7 +1016,7 @@ def main(argv=None):
     else:
         print("⚠️ Tidak ada data hasil pemindaian yang valid.")
 
-    print("🏁 PROSES SCANNING & INGGESTION SELESAI 🏁")
+    print("🏁 PROSES SCANNING & INGESTION SELESAI 🏁")
     return 0
 
 

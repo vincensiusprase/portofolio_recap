@@ -1,6 +1,44 @@
 # sectors.py
 # Berkas khusus untuk mengelola daftar sektor dan ticker saham
 
+# Ticker tanpa laporan keuangan pada screening terakhir; tetap dicatat, tetapi tidak diproses.
+EXCLUDED_NO_FINANCIALS = {
+    "ACRO.JK", "AEGS.JK", "AGAR.JK", "AHAP.JK", "AIMS.JK", "AKKU.JK", "AKSI.JK", "ALKA.JK",
+    "ALTO.JK", "AMIN.JK", "AMMS.JK", "APII.JK", "AREA.JK", "ASBI.JK", "ASHA.JK", "ASJT.JK",
+    "ASPI.JK", "ASPR.JK", "ATAP.JK", "AWAN.JK", "AXIO.JK", "AYLS.JK", "BABY.JK", "BAIK.JK",
+    "BAPI.JK", "BATR.JK", "BAUT.JK", "BAYU.JK", "BEER.JK", "BELL.JK", "BIKA.JK", "BIKE.JK",
+    "BIMA.JK", "BINO.JK", "BMBL.JK", "BOAT.JK", "BOBA.JK", "BPTR.JK", "BRRC.JK", "BSML.JK",
+    "BTON.JK", "CAKK.JK", "CANI.JK", "CASH.JK", "CBPE.JK", "CCSI.JK", "CHEK.JK", "CHEM.JK",
+    "CINT.JK", "COAL.JK", "COCO.JK", "CRAB.JK", "CRSN.JK", "CSIS.JK", "DADA.JK", "DEFI.JK",
+    "DEWI.JK", "DGNS.JK", "DIGI.JK", "DKHH.JK", "DOSS.JK", "DPNS.JK", "DSFI.JK", "EAST.JK",
+    "EKAD.JK", "ELIT.JK", "ENZO.JK", "EPAC.JK", "ERTX.JK", "ESIP.JK", "ESTA.JK", "ESTI.JK",
+    "FLMC.JK", "FOOD.JK", "FWCT.JK", "GDYR.JK", "GHON.JK", "GLOB.JK", "GLVA.JK", "GOLD.JK",
+    "GPSO.JK", "GRPH.JK", "GRPM.JK", "GTRA.JK", "GULA.JK", "GUNA.JK", "HADE.JK", "HAIS.JK",
+    "HAJJ.JK", "HALO.JK", "HBAT.JK", "HDIT.JK", "HGII.JK", "HOPE.JK", "HYGN.JK", "IBFN.JK",
+    "ICON.JK", "IDEA.JK", "IKAN.JK", "IKPM.JK", "INCF.JK", "INCI.JK", "INDX.JK", "INOV.JK",
+    "INRU.JK", "INTD.JK", "IOTF.JK", "IPAC.JK", "IPPE.JK", "ISAP.JK", "ISEA.JK", "ITIC.JK",
+    "JAST.JK", "JATI.JK", "JMAS.JK", "KAQI.JK", "KAYU.JK", "KBAG.JK", "KBLM.JK", "KDSI.JK",
+    "KDTN.JK", "KICI.JK", "KING.JK", "KJEN.JK", "KKES.JK", "KLAS.JK", "KLIN.JK", "KMDS.JK",
+    "KOBX.JK", "KOCI.JK", "KOKA.JK", "KOPI.JK", "KRYA.JK", "KSIX.JK", "KUAS.JK", "LABA.JK",
+    "LABS.JK", "LAJU.JK", "LCKM.JK", "LEAD.JK", "LFLO.JK", "LION.JK", "LIVE.JK", "LMAX.JK",
+    "LMPI.JK", "LMSH.JK", "LOPI.JK", "LPIN.JK", "LRNA.JK", "LUCK.JK", "MANG.JK", "MARI.JK",
+    "MAXI.JK", "MBTO.JK", "MDKI.JK", "MEDS.JK", "MEJA.JK", "MERI.JK", "MFMI.JK", "MGNA.JK",
+    "MPIX.JK", "MPOW.JK", "MPXL.JK", "MSIE.JK", "MTSM.JK", "MTWI.JK", "MUTU.JK", "NANO.JK",
+    "NASI.JK", "NAYZ.JK", "NELY.JK", "NICK.JK", "NINE.JK", "NPGF.JK", "NTBK.JK", "NZIA.JK",
+    "OBAT.JK", "OBMD.JK", "OILS.JK", "OKAS.JK", "OLIV.JK", "OPMS.JK", "PADA.JK", "PAMG.JK",
+    "PANR.JK", "PART.JK", "PDES.JK", "PEVE.JK", "PGJO.JK", "PJHB.JK", "PLAN.JK", "PMMP.JK",
+    "PMUI.JK", "PNSE.JK", "POLY.JK", "PPGL.JK", "PPRI.JK", "PSDN.JK", "PTDU.JK", "PTMR.JK",
+    "PTPS.JK", "PTPW.JK", "PUDP.JK", "PURA.JK", "PURI.JK", "RAFI.JK", "RBMS.JK", "RCCC.JK",
+    "REAL.JK", "RELF.JK", "RELI.JK", "RGAS.JK", "RSCH.JK", "RUNS.JK", "SATU.JK", "SBAT.JK",
+    "SBMA.JK", "SCNP.JK", "SEMA.JK", "SICO.JK", "SMGA.JK", "SMKL.JK", "SMKM.JK", "SMLE.JK",
+    "SNLK.JK", "SOFA.JK", "SOLA.JK", "SOSS.JK", "SOUL.JK", "SPRE.JK", "SWAT.JK", "SWID.JK",
+    "TALF.JK", "TAMA.JK", "TAYS.JK", "TBMS.JK", "TGUK.JK", "TIRA.JK", "TMPO.JK", "TNCA.JK",
+    "TOOL.JK", "TOSK.JK", "TOYS.JK", "TRIS.JK", "TRJA.JK", "TRON.JK", "TRUK.JK", "TRUS.JK",
+    "TYRE.JK", "UFOE.JK", "UVCR.JK", "VAST.JK", "VERN.JK", "VINS.JK", "VOKS.JK", "VRNA.JK",
+    "WAPO.JK", "WGSH.JK", "WICO.JK", "WIDI.JK", "WINR.JK", "WOWS.JK", "YELO.JK", "YOII.JK",
+    "ZATA.JK", "ZONE.JK", "ZYRX.JK",
+}
+
 SECTOR_CONFIG = {
     "IDXINDUST": [
         "AMFG.JK", "AMIN.JK", "APII.JK", "ARKA.JK", "ARNA.JK", "ASGR.JK", "ASII.JK", "BINO.JK", "BLUE.JK",
@@ -135,6 +173,8 @@ def get_ticker_sector_map(target_sectors: list[str] | None = None) -> dict[str, 
     ticker_map: dict[str, str] = {}
     for sec in selected:
         for ticker in SECTOR_CONFIG.get(sec, []):
+            if ticker in EXCLUDED_NO_FINANCIALS:
+                continue
             if ticker not in ticker_map:
                 ticker_map[ticker] = sec
     return ticker_map

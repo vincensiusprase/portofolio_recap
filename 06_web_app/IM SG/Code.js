@@ -14,7 +14,7 @@ const CONFIG = {
   SESSION_DURATION_MS: 8 * 60 * 60 * 1000,
   COMPANY_NAME: 'Super Glass',
   APP_NAME: 'Inventory Management - SG',
-  LOGO_FILE_ID: '1hDZgHJMpDlkjgAlNAA1yTunPrt9kKSSv'
+  LOGO_FILE_ID: '1gblcUb5UpVUoewU5qn1GYfdpxR9heBa1'
 };
 
 // --- ROLE --------------------------------------------------------------------
@@ -287,6 +287,109 @@ function getSheetData(token, sheetName) {
     const data = getRows_(sheetName);
     return JSON.stringify({ ok: true, headers: data.headers, rows: data.rows });
   } catch (e) { return JSON.stringify({ ok: false, message: e.message }); }
+}
+
+// =============================================================================
+// CHATBOT INVENTORY (NVIDIA NIM)
+// =============================================================================
+/**
+ * Menjawab pertanyaan inventory melalui NVIDIA NIM.
+ * API key disimpan di Script Properties dengan nama NVIDIA_API_KEY.
+ * Nama NVIDIA_NIM_API_KEY juga didukung sebagai fallback.
+ */
+function askNvidiaChat(token, question, history) {
+  try {
+    const session = validateSession(token);
+    if (!session.ok) return JSON.stringify({ ok: false, message: 'Sesi tidak valid.' });
+    question = String(question || '').trim();
+    if (!question) return JSON.stringify({ ok: false, message: 'Pertanyaan tidak boleh kosong.' });
+    if (question.length > 2000) return JSON.stringify({ ok: false, message: 'Pertanyaan terlalu panjang (maksimal 2.000 karakter).' });
+
+    const props = PropertiesService.getScriptProperties();
+    const apiKey = props.getProperty('NVIDIA_API_KEY') || props.getProperty('NVIDIA_NIM_API_KEY');
+    if (!apiKey) return JSON.stringify({ ok: false, message: 'API key NVIDIA belum ditemukan di Script Properties.' });
+
+    const messages = [{ role: 'system', content:
+      'Anda adalah asisten inventory untuk Super Glass. Jawab dalam Bahasa Indonesia dengan ringkas, jelas, dan berdasarkan konteks data yang diberikan. ' +
+      'Jangan mengarang angka atau data. Jika informasi tidak tersedia di konteks, katakan bahwa data tersebut belum tersedia. ' +
+      'Gunakan format bullet atau tabel singkat bila membantu. Bedakan dengan jelas antara stok kaca dan stok pallet.'
+    }];
+    const prior = Array.isArray(history) ? history.slice(-6) : [];
+    prior.forEach(function (m) {
+      if (m && (m.role === 'user' || m.role === 'assistant') && m.content) {
+        messages.push({ role: m.role, content: String(m.content).slice(0, 1500) });
+      }
+    });
+    messages.push({ role: 'user', content: 'Konteks data sistem:\n' + buildChatContext_(session.profile.role) + '\n\nPertanyaan pengguna:\n' + question });
+
+    const response = UrlFetchApp.fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
+      payload: JSON.stringify({
+        model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+        messages: messages,
+        temperature: 0.2,
+        top_p: 0.9,
+        max_tokens: 1200,
+        stream: false
+      }),
+      muteHttpExceptions: true
+    });
+    const status = response.getResponseCode();
+    const raw = response.getContentText();
+    let body = {};
+    try { body = JSON.parse(raw); } catch (ignore) {}
+    if (status < 200 || status >= 300) {
+      const detail = body && body.error && body.error.message ? body.error.message : 'NVIDIA API mengembalikan HTTP ' + status + '.';
+      return JSON.stringify({ ok: false, message: detail });
+    }
+    const answer = body && body.choices && body.choices[0] && body.choices[0].message
+      ? body.choices[0].message.content : '';
+    if (!answer) return JSON.stringify({ ok: false, message: 'NVIDIA API tidak mengembalikan jawaban.' });
+    return JSON.stringify({ ok: true, answer: answer });
+  } catch (e) {
+    return JSON.stringify({ ok: false, message: 'Chatbot gagal terhubung: ' + e.message });
+  }
+}
+
+/** Jalankan sekali dari Apps Script editor untuk memicu otorisasi external request. */
+function authorizeNvidia() {
+  const apiKey = PropertiesService.getScriptProperties().getProperty('NVIDIA_API_KEY') ||
+    PropertiesService.getScriptProperties().getProperty('NVIDIA_NIM_API_KEY');
+  if (!apiKey) throw new Error('Tambahkan NVIDIA_API_KEY di Script Properties terlebih dahulu.');
+  const response = UrlFetchApp.fetch('https://integrate.api.nvidia.com/v1/models', {
+    method: 'get',
+    headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
+    muteHttpExceptions: true
+  });
+  Logger.log('NVIDIA authorization check: HTTP ' + response.getResponseCode());
+  return 'Otorisasi external request sudah aktif. HTTP ' + response.getResponseCode();
+}
+
+/** Bangun konteks ringkas agar prompt tetap efisien dan tidak mengirim seluruh sheet mentah. */
+function buildChatContext_(role) {
+  const parts = [];
+  const add = function (name, limit, sortKey) {
+    try {
+      const data = getRows_(name);
+      let rows = data.rows || [];
+      if (sortKey) rows = rows.slice().sort(function (a, b) { return String(b[sortKey] || '').localeCompare(String(a[sortKey] || '')); });
+      rows = rows.slice(0, limit || 80);
+      parts.push('[' + name + ']\n' + JSON.stringify(rows));
+    } catch (e) {
+      parts.push('[' + name + '] tidak tersedia');
+    }
+  };
+  add('Summary Kaca', 250);
+  add('Summary Pallet', 150);
+  add('Expired Product', 80, 'Inbound Date');
+  if (WRITE_ROLES.indexOf(role) !== -1) {
+    add('Tracking Nomer Pallet', 120);
+    add('In-Out Kaca', 80, 'Date');
+    add('In-Out Pallet', 80, 'Date');
+  }
+  return parts.join('\n\n');
 }
 
 /** Masterdata ramping untuk mengisi dropdown form + auto-populate. JSON string. */
