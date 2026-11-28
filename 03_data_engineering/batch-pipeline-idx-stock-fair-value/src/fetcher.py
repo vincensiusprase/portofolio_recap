@@ -8,6 +8,8 @@ import yfinance as yf
 
 from src.config import (
     BENCHMARK_TICKER,
+    BETA_MAX,
+    BETA_MIN,
     FX_USD_IDR_TICKER,
     LIQUIDITY_MIN_ADV_IDR,
     MIN_PRICE_IDR,
@@ -31,6 +33,25 @@ from src.valuation import (
     get_valid_methods,
     safe_div,
 )
+
+
+OCF_KEYS = [
+    "Total Cash From Operating Activities",
+    "Operating Cash Flow",
+    "Cash Flow From Continuing Operating Activities",
+    "Cash Flowsfromusedin Operating Activities Direct",
+]
+DA_CF_KEYS = [
+    "Depreciation & Amortization",
+    "DepreciationAndAmortization",
+    "Reconciled Depreciation",
+]
+DA_IS_KEYS = [
+    "Reconciled Depreciation",
+    "Depreciation And Amortization In Income Statement",
+    "Depreciation & Amortization",
+]
+EBITDA_KEYS = ["Normalized EBITDA", "EBITDA"]
 
 
 def _num(val, default=np.nan) -> float:
@@ -113,10 +134,52 @@ def calc_annualized_volatility(hist_df: pd.DataFrame, end_date) -> float:
         return np.nan
 
 
+def resolve_current_shares(
+    info: dict,
+    bs_q: pd.DataFrame | None,
+    bs_ann: pd.DataFrame | None,
+    price_now: float,
+) -> float:
+    """Resolve reliable current share count, avoiding corrupted Yahoo sharesOutstanding."""
+    def _latest_bs_shares(df: pd.DataFrame | None) -> float:
+        if df is None or df.empty:
+            return np.nan
+        for key in ["Ordinary Shares Number", "Share Issued"]:
+            if key in df.index:
+                s = df.loc[key].dropna()
+                if not s.empty:
+                    v = _num(s.iloc[0])
+                    if not pd.isna(v) and v > 0:
+                        return v
+        return np.nan
+
+    bs_q_sh = _latest_bs_shares(bs_q)
+    bs_ann_sh = _latest_bs_shares(bs_ann)
+    imp_sh = _num(info.get("impliedSharesOutstanding"))
+    sh_out = _num(info.get("sharesOutstanding"))
+    mcap = _num(info.get("marketCap"))
+    mcap_sh = (
+        (mcap / price_now)
+        if (not pd.isna(mcap) and mcap > 0 and not pd.isna(price_now) and price_now > 0)
+        else np.nan
+    )
+
+    if not pd.isna(mcap_sh) and mcap_sh > 0:
+        for cand in [bs_q_sh, imp_sh, bs_ann_sh]:
+            if not pd.isna(cand) and cand > 0 and 0.4 * mcap_sh <= cand <= 2.5 * mcap_sh:
+                return cand
+        return mcap_sh
+
+    for cand in [imp_sh, bs_q_sh, bs_ann_sh, sh_out]:
+        if not pd.isna(cand) and cand > 0:
+            return cand
+    return np.nan
+
+
 def adjust_historical_shares(
     shares_series: pd.Series, splits: pd.Series, fallback_shares: float
 ) -> pd.Series:
-    """Adjust historical share counts for subsequent stock splits."""
+    """Adjust historical share counts for subsequent stock splits without double-adjusting."""
     adjusted = {}
     if splits is not None and not splits.empty:
         splits_naive = splits.copy()
@@ -135,7 +198,17 @@ def adjust_historical_shares(
             dt_naive = pd.Timestamp(col_date).tz_localize(None)
             future_splits = splits_naive[splits_naive.index > dt_naive]
             split_factor = float(future_splits.prod()) if not future_splits.empty else 1.0
-            adjusted[col_date] = raw_sh * split_factor
+            cand_split = raw_sh * split_factor
+            # Balance sheet Yahoo umumnya sudah split-adjusted; hindari pengalian ganda
+            if (
+                split_factor != 1.0
+                and not pd.isna(fallback_shares)
+                and fallback_shares > 0
+                and abs(np.log(raw_sh / fallback_shares)) <= abs(np.log(cand_split / fallback_shares))
+            ):
+                adjusted[col_date] = raw_sh
+            else:
+                adjusted[col_date] = cand_split
         else:
             adjusted[col_date] = raw_sh
 
@@ -554,8 +627,9 @@ def fetch_all_stocks(target_sectors: list[str] | None = None, sleep_sec: float =
 
             fin_currency = (info.get("financialCurrency") or info.get("currency") or "IDR").strip().upper()
             beta_raw = _num(info.get("beta"), 1.0)
-            beta = float(np.clip(beta_raw, 0.3, 3.0))
-            shares_now = _num(info.get("sharesOutstanding", info.get("impliedSharesOutstanding", np.nan)))
+            beta = float(np.clip(beta_raw, BETA_MIN, BETA_MAX))
+            price_now = _num(hist.iloc[-1]["Close"])
+            shares_now = resolve_current_shares(info, bs_q, bs_ann, price_now)
 
             def ann(k): return get_item_safe(is_ann, k)
             def bsa(k): return get_item_safe(bs_ann, k)
@@ -569,16 +643,9 @@ def fetch_all_stocks(target_sectors: list[str] | None = None, sleep_sec: float =
             tax_prov_a = ann(["Tax Provision", "TaxProvision", "Income Tax Expense"])
             pretax_a = ann(["Pretax Income", "PretaxIncome"])
 
-            da_a = cfa([
-                "Depreciation & Amortization",
-                "DepreciationAndAmortization",
-                "Reconciled Depreciation",
-            ])
-            ocf_a = cfa([
-                "Total Cash From Operating Activities",
-                "Operating Cash Flow",
-                "Cash Flow From Continuing Operating Activities",
-            ])
+            da_a = cfa(DA_CF_KEYS).combine_first(ann(DA_IS_KEYS))
+            ebitda_stmt_a = ann(EBITDA_KEYS)
+            ocf_a = cfa(OCF_KEYS)
             capex_a = cfa(["Capital Expenditure", "Capital Expenditures"])
             div_a = cfa(["Cash Dividends Paid", "CashDividendsPaid"]).abs()
 
@@ -605,7 +672,7 @@ def fetch_all_stocks(target_sectors: list[str] | None = None, sleep_sec: float =
             pay_a = bsa(["Accounts Payable", "AccountsPayable", "Payables"])
             tot_ass_a = bsa(["Total Assets", "TotalAssets"])
             tot_lia_a = bsa(["Total Liabilities Net Minority Interest", "Total Liabilities"])
-            shares_raw_a = bsa(["Share Issued", "Ordinary Shares Number", "Common Stock"])
+            shares_raw_a = bsa(["Ordinary Shares Number", "Share Issued"])
             shares_a = adjust_historical_shares(shares_raw_a, splits, shares_now)
 
             fx_by_date = {
@@ -621,7 +688,12 @@ def fetch_all_stocks(target_sectors: list[str] | None = None, sleep_sec: float =
             eps_idr_yr = (ni_idr_yr / sh_yr).replace([np.inf, -np.inf], np.nan).dropna()
             roe_yr = ((ni_idr_yr / eq_idr_yr.where(eq_idr_yr > 0)) * 100.0).replace([np.inf, -np.inf], np.nan).dropna()
 
-            ebitda_raw = op_income_a + da_a.fillna(0)
+            ebitda_raw = (
+                (op_income_a + da_a)
+                .where(op_income_a.notna() & da_a.notna())
+                .combine_first(ebitda_stmt_a)
+                .combine_first(op_income_a)
+            )
             ebitda_idr_yr = _build_year_indexed_series(ebitda_raw, fx_by_date)
 
             fcff_by_yr: dict[int, float] = {}
@@ -681,8 +753,7 @@ def fetch_all_stocks(target_sectors: list[str] | None = None, sleep_sec: float =
                     payables_v = m(pay_a)
                     int_e = m(int_exp_a)
                     div_v = m(div_a)
-                    da_v = m(da_a, 0.0)
-                    ebitda = (op + da_v) if not pd.isna(op) else np.nan
+                    ebitda = m(ebitda_raw)
                     ocf_v = m(ocf_a)
                     capex_v = m(capex_a, 0.0)
 
@@ -789,9 +860,12 @@ def fetch_all_stocks(target_sectors: list[str] | None = None, sleep_sec: float =
                                 else TAX_RATE_DEFAULT
                             )
 
-                            ocf_t = mt(cfttm(["Total Cash From Operating Activities", "Operating Cash Flow", "Cash Flow From Continuing Operating Activities"]))
+                            ocf_t = mt(cfttm(OCF_KEYS))
                             capx_t = mt(cfttm(["Capital Expenditure", "Capital Expenditures"]), 0.0)
-                            da_t = mt(cfttm(["Depreciation & Amortization", "DepreciationAndAmortization", "Reconciled Depreciation"]), 0.0)
+                            da_t_raw = cfttm(DA_CF_KEYS)
+                            if pd.isna(da_t_raw):
+                                da_t_raw = qttm(DA_IS_KEYS)
+                            da_t = mt(da_t_raw)
                             div_t = mt(cfttm(["Cash Dividends Paid", "CashDividendsPaid"]))
 
                             eq_t = mt(bttm(["Stockholders Equity", "StockholdersEquity", "Common Stock Equity", "Total Equity Gross Minority Interest"]))
@@ -806,7 +880,11 @@ def fetch_all_stocks(target_sectors: list[str] | None = None, sleep_sec: float =
                             ass_t = mt(bttm(["Total Assets", "TotalAssets"]))
                             lia_t = mt(bttm(["Total Liabilities Net Minority Interest", "Total Liabilities"]))
 
-                            ebitda_t = (op_t + da_t) if not pd.isna(op_t) else np.nan
+                            if not pd.isna(op_t) and not pd.isna(da_t):
+                                ebitda_t = op_t + da_t
+                            else:
+                                ebitda_stmt_t = mt(qttm(EBITDA_KEYS))
+                                ebitda_t = ebitda_stmt_t if not pd.isna(ebitda_stmt_t) else op_t
                             rf_ttm = calc_annualized_volatility(hist, latest_dt)
                             adv_60d_t = calc_adv_idr(hist, latest_dt, window_days=60)
 
@@ -831,7 +909,7 @@ def fetch_all_stocks(target_sectors: list[str] | None = None, sleep_sec: float =
                                 else np.nan
                             )
                             fcff_all_t = fcff_idr_yr.copy()
-                            if not pd.isna(fcff_t_val) and fcff_t_val > 0:
+                            if not pd.isna(fcff_t_val):
                                 fcff_all_t[cur_yr] = fcff_t_val
 
                             eps_all_t = eps_idr_yr.copy()

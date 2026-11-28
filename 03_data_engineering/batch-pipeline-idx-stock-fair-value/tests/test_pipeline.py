@@ -28,7 +28,13 @@ from src.config import (
     get_stock_type,
     normalize_sector,
 )
-from src.fetcher import _compute_period_outputs, get_fx_rate
+from src.fetcher import (
+    _compute_period_outputs,
+    adjust_historical_shares,
+    fetch_all_stocks,
+    get_fx_rate,
+    resolve_current_shares,
+)
 from src.valuation import (
     calc_dcf_value,
     calc_graham_value,
@@ -112,6 +118,14 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(wacc_used, 0.11)
         self.assertGreaterEqual(d_cagr, 0.0)
         self.assertLessEqual(d_cagr, 0.20)
+
+        # Latest period negative FCFF must invalidate DCF instead of falling back to older years
+        fcff_latest_neg = pd.Series({2022: 100.0, 2023: 120.0, 2024: -50.0})
+        d_val_lneg, _, d_cagr_lneg = calc_dcf_value(
+            fcff_latest_neg, shares=100.0, wacc=0.11, debt=100.0, cash=50.0
+        )
+        self.assertTrue(pd.isna(d_val_lneg))
+        self.assertTrue(pd.isna(d_cagr_lneg))
 
     def test_cyclical_normalization(self):
         hist = pd.Series({2021: 100.0, 2022: 500.0, 2023: 200.0, 2024: 600.0})
@@ -253,6 +267,33 @@ class TestPipeline(unittest.TestCase):
         pa.Table.from_pandas(aligned_val, preserve_index=False)
         pa.Table.from_pandas(aligned_det, preserve_index=False)
 
+    def test_resolve_current_shares_rejects_corrupted_shares_outstanding(self):
+        # Simulates LPPF.JK / BNGA.JK where info["sharesOutstanding"] is 1000x too small
+        info = {
+            "sharesOutstanding": 1_395_970,
+            "impliedSharesOutstanding": 2_227_279_280,
+            "marketCap": 3_675_010_891_776,
+        }
+        bs_q = pd.DataFrame(
+            {pd.Timestamp("2025-12-31"): [1_170_221_600.0, 2_258_279_280.0]},
+            index=["Ordinary Shares Number", "Share Issued"],
+        )
+        resolved = resolve_current_shares(info, bs_q, None, price_now=1650.0)
+        self.assertEqual(resolved, 1_170_221_600.0)
+
+        # When bs_q is absent, should fall back to impliedSharesOutstanding (not corrupted shOut)
+        resolved_no_bs = resolve_current_shares(info, None, None, price_now=1650.0)
+        self.assertEqual(resolved_no_bs, 2_227_279_280.0)
+
+        # Should not double-multiply already split-adjusted historical shares
+        sh_ser = pd.Series(
+            [37_256_798_316.0, 37_247_947_716.0],
+            index=pd.to_datetime(["2024-12-31", "2022-12-31"]),
+        )
+        splits = pd.Series([2.0], index=pd.to_datetime(["2023-10-06"]))
+        adj = adjust_historical_shares(sh_ser, splits, fallback_shares=37_283_112_916.0)
+        self.assertAlmostEqual(adj.iloc[1], 37_247_947_716.0, places=0)
+
     def test_bq_loader_partial_sector_and_descriptions(self):
         mock_client = MagicMock()
         mock_table = SimpleNamespace(schema=DETAILS_SCHEMA, description="")
@@ -290,6 +331,106 @@ class TestPipeline(unittest.TestCase):
         self.assertFalse(load_call.kwargs["job_config"].autodetect)
         mock_client.update_table.assert_called_once()
         self.assertEqual(mock_table.description, TABLE_DESCRIPTIONS[TABLE_DETAILS])
+
+    def test_fetch_all_stocks_direct_ocf_and_is_depreciation(self):
+        ann_dates = pd.to_datetime(["2025-12-31", "2024-12-31", "2023-12-31"])
+        q_dates = pd.to_datetime(["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31"])
+        hist_dates = pd.date_range("2023-01-02", "2026-10-30", freq="B")
+
+        is_ann = pd.DataFrame(
+            {
+                ann_dates[0]: [10e12, 4e12, 2e12, 1.5e12, 0.5e12, 0.1e12, 0.4e12, 1.9e12],
+                ann_dates[1]: [9e12, 3.6e12, 1.8e12, 1.3e12, 0.45e12, 0.1e12, 0.35e12, 1.7e12],
+                ann_dates[2]: [8e12, 3.2e12, 1.6e12, 1.1e12, 0.4e12, 0.1e12, 0.3e12, 1.5e12],
+            },
+            index=[
+                "Total Revenue",
+                "Gross Profit",
+                "Operating Income",
+                "Net Income Common Stockholders",
+                "Reconciled Depreciation",
+                "Interest Expense",
+                "Tax Provision",
+                "Pretax Income",
+            ],
+        )
+        bs_ann = pd.DataFrame(
+            {
+                ann_dates[0]: [12e12, 6e12, 6e12, 2e12, 1e12, 1e9],
+                ann_dates[1]: [11e12, 5.5e12, 5.5e12, 2e12, 1e12, 1e9],
+                ann_dates[2]: [10e12, 5e12, 5e12, 2e12, 1e12, 1e9],
+            },
+            index=[
+                "Total Assets",
+                "Total Liabilities Net Minority Interest",
+                "Stockholders Equity",
+                "Total Debt",
+                "Cash And Cash Equivalents",
+                "Ordinary Shares Number",
+            ],
+        )
+        cf_ann = pd.DataFrame(
+            {
+                ann_dates[0]: [2.2e12, -0.3e12],
+                ann_dates[1]: [1.9e12, -0.3e12],
+                ann_dates[2]: [1.6e12, -0.3e12],
+            },
+            index=[
+                "Cash Flowsfromusedin Operating Activities Direct",
+                "Capital Expenditure",
+            ],
+        )
+        is_q = pd.DataFrame(
+            {d: [2.6e12, 1.0e12, 0.55e12, 0.4e12, 0.15e12, 0.025e12, 0.1e12, 0.5e12] for d in q_dates},
+            index=is_ann.index,
+        )
+        bs_q = pd.DataFrame(
+            {d: [12.5e12, 6.2e12, 6.3e12, 2e12, 1.1e12, 1e9] for d in q_dates},
+            index=bs_ann.index,
+        )
+        cf_q = pd.DataFrame(
+            {d: [0.6e12, -0.075e12] for d in q_dates},
+            index=cf_ann.index,
+        )
+        hist = pd.DataFrame(
+            {
+                "Close": np.full(len(hist_dates), 2500.0),
+                "Adj Close": np.full(len(hist_dates), 2500.0),
+                "Volume": np.full(len(hist_dates), 1_000_000.0),
+            },
+            index=hist_dates,
+        )
+        bundle = {
+            "info": {
+                "sector": "Consumer Cyclical",
+                "industry": "Department Stores",
+                "financialCurrency": "IDR",
+                "marketCap": 2.5e12,
+                "sharesOutstanding": 1_000_000,  # intentionally corrupted
+                "impliedSharesOutstanding": 1_000_000_000,
+                "beta": 1.0,
+            },
+            "is_ann": is_ann,
+            "bs_ann": bs_ann,
+            "cf_ann": cf_ann,
+            "is_q": is_q,
+            "bs_q": bs_q,
+            "cf_q": cf_q,
+            "hist": hist,
+            "splits": pd.Series(dtype=float),
+        }
+
+        with patch("src.fetcher.get_ticker_sector_map", return_value={"TEST.JK": "IDXCYCLIC"}):
+            with patch("src.fetcher._fetch_benchmark_ihsg", return_value=pd.DataFrame()):
+                with patch("src.fetcher._fetch_ticker_with_retry", return_value=bundle):
+                    vals, _, _ = fetch_all_stocks(target_sectors=["IDXCYCLIC"], sleep_sec=0)
+
+        ttm_row = next(r for r in vals if r["Year"] == "TTM")
+        self.assertEqual(ttm_row["DCF_Method"], "DCF")
+        self.assertFalse(pd.isna(ttm_row["DCF_Value"]))
+        self.assertGreater(ttm_row["DCF_Value"], 0)
+        # EBITDA = 2.2T (OP) + 0.6T (IS D&A) = 2.8T; EV = 9 * 2.8T - 2T + 1.1T = 24.3T -> 24,300/sh
+        self.assertAlmostEqual(ttm_row["EV_EBITDA_Value"], 24300.0, places=0)
 
 
 if __name__ == "__main__":

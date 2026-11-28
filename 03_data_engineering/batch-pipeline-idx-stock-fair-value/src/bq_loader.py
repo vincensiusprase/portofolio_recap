@@ -34,7 +34,7 @@ VALUATION_SCHEMA = [
     bigquery.SchemaField("price", "FLOAT", description="Harga saham penutupan (split-adjusted, non-dividend adjusted) pada tanggal laporan atau terkini (IDR)."),
     bigquery.SchemaField("adv_60d_idr", "FLOAT", description="Rata-rata nilai transaksi harian 60 hari bursa terakhir pada tanggal valuasi (IDR)."),
     bigquery.SchemaField("is_liquid", "BOOLEAN", description="Flag likuiditas (TRUE jika Price > Rp 50 dan ADV 60 hari >= Rp 500 juta)."),
-    bigquery.SchemaField("beta", "FLOAT", description="Beta historis saham yang dibatasi pada rentang [0.3, 3.0]."),
+    bigquery.SchemaField("beta", "FLOAT", description="Beta historis saham yang dibatasi pada rentang [0.7, 2.5]."),
     bigquery.SchemaField("cost_of_equity_pct", "FLOAT", description="Cost of Equity (Ke) berbasis CAPM Indonesia (%)."),
     bigquery.SchemaField("wacc_pct", "FLOAT", description="Weighted Average Cost of Capital (WACC) setelah pajak berdasarkan struktur modal (%)."),
     bigquery.SchemaField("graham_k", "FLOAT", description="Konstanta Graham (target_pe * target_pb) terkalibrasi sektor/industri IDX."),

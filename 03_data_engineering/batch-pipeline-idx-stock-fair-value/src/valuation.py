@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import (
+    BANK_KE_MIN,
     BANK_TERMINAL_GROWTH,
     COST_OF_DEBT_DEFAULT,
     CYCLICAL_SECTORS,
@@ -162,6 +163,7 @@ def calc_graham_value(
                     if not pd.isna(cost_of_equity) and np.isfinite(cost_of_equity)
                     else (RISK_FREE_RATE + EQUITY_RISK_PREM)
                 )
+                ke = max(ke, BANK_KE_MIN)
                 g = BANK_TERMINAL_GROWTH
                 if ke > g + 0.01:
                     if roe_norm > g:
@@ -198,8 +200,11 @@ def calc_dcf_value(
     if fcff_total_series is None or len(fcff_total_series) < 2:
         return np.nan, wacc, np.nan
 
-    clean = fcff_total_series.dropna()
-    clean = clean[clean > 0].sort_index()
+    non_na = fcff_total_series.dropna().sort_index()
+    if len(non_na) < 2 or non_na.iloc[-1] <= 0:
+        return np.nan, wacc, np.nan
+
+    clean = non_na[non_na > 0]
     if len(clean) < 2:
         return np.nan, wacc, np.nan
 
