@@ -53,4 +53,4 @@ jobs:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           BQ_DATASET: ${{ vars.BQ_DATASET_ID }}
           TARGET_SECTORS: ${{ github.event.inputs.target_sectors || 'ALL' }}
-        run: python main.py
+        run: python -m src.main
