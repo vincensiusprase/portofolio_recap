@@ -845,7 +845,7 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
         "bear_sw_ob_high": bear_sw_high,
         "score": int(score),
         "action": action,
-        "confidence": "High" if score >= 80 else "Medium" if score >= 60 else "Low",
+        "confidence": "High" if action == "🔥 SNIPER BUY" else "Medium" if action == "🟢 BUY" else "Low",
     }
 
 

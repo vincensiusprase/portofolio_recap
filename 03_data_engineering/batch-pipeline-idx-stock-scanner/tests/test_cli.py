@@ -145,6 +145,45 @@ class ScannerCliTests(unittest.TestCase):
         self.assertEqual(row["score"], 40)
         self.assertEqual(row["price_zone"], "🟡 Menuju Discount")
         self.assertEqual(row["action"], "⏳ WAIT")
+        self.assertEqual(row["confidence"], "Low")
+
+    def test_confidence_aligns_with_action_and_risk(self):
+        from datetime import datetime
+        import pandas as pd
+        import pytz
+
+        dates = pd.date_range("2026-11-01", periods=10, freq="D")
+        df = pd.DataFrame(
+            {
+                "Date": dates,
+                "Open": [100.0] * 10,
+                "High": [200.0] + [110.0] * 9,
+                "Low": [80.0] * 10,
+                "Close": [82.0] * 10,
+                "Volume": [1_000_000.0] * 9 + [2_000_000.0],
+                "ST_Trend": [1] * 10,
+                "ST_Line": [78.0] * 10,
+                "ST_Signal": [0] * 9 + [1],
+                "UT_Stop": [79.0] * 10,
+                "UT_Signal": [0] * 9 + [1],
+                "WT1": [-10.0] * 10,
+                "WT2": [-15.0] * 10,
+                "WT_Cross_Signal": [0] * 9 + [1],
+            }
+        )
+        tz = pytz.timezone("Asia/Jakarta")
+        exec_time = tz.localize(datetime(2026, 11, 10, 17, 0))
+
+        with patch("src.stock_scanner.calculate_swing_strength", return_value={
+            "swing_high_type": "Strong High",
+            "swing_high_price": 200.0,
+            "swing_low_type": "Weak Low",
+            "swing_low_price": 80.0,
+        }):
+            sniper_row = stock_scanner.build_smc_summary_row("TEST.JK", "IDXTEST", df, exec_time)
+
+        self.assertEqual(sniper_row["action"], "🔥 SNIPER BUY")
+        self.assertEqual(sniper_row["confidence"], "High")
 
     def test_summarize_swing_strength_counts_both_levels(self):
         import pandas as pd

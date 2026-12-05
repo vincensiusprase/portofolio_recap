@@ -139,7 +139,7 @@ Skor long-only dihitung dari penjumlahan bobot berikut (dibatasi `0`–`100`):
   - `score >= 50` → `🟡 WATCH`
   - selainnya → `⏳ WAIT`
 - Jika tidak memenuhi gate → `⏳ WAIT`
-- Tingkat `confidence`: `High` (`score >= 80`), `Medium` (`score >= 60`), `Low` (`< 60`).
+- Tingkat `confidence` diselaraskan dengan `action` dan risiko SL: `High` (`🔥 SNIPER BUY`, `score >= 80` & `sl_pct <= 10%`), `Medium` (`🟢 BUY`, lolos *gate* & `score >= 65`), `Low` (`🟡 WATCH` atau `⏳ WAIT`).
 
 ## Architecture
 
