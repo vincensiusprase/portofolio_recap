@@ -540,11 +540,11 @@ def calculate_premium_discount_zones(df, trailing_top=None, trailing_bottom=None
         "trailing_top": trailing_top,
         "trailing_bottom": trailing_bottom,
         "premium_top": trailing_top,
-        "premium_bottom": trailing_bottom + 0.618 * rng,
+        "premium_bottom": trailing_bottom + 0.95 * rng,
         "eq_top": trailing_bottom + 0.525 * rng,
         "eq_bottom": trailing_bottom + 0.475 * rng,
         "equilibrium": trailing_bottom + 0.50 * rng,
-        "discount_top": trailing_bottom + 0.382 * rng,
+        "discount_top": trailing_bottom + 0.05 * rng,
         "discount_bottom": trailing_bottom,
     }
 

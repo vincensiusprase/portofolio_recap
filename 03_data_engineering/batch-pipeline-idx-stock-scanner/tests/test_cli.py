@@ -28,6 +28,20 @@ class ScannerCliTests(unittest.TestCase):
         self.assertEqual(bearish["swing_high_price"], 16)
         self.assertEqual(bearish["swing_low_price"], 3)
 
+    def test_calculate_premium_discount_zones_matches_smc_5pct_bounds(self):
+        import pandas as pd
+
+        bars = pd.DataFrame({"High": [100.0, 216.0], "Low": [63.0, 70.0], "Close": [80.0, 82.0]})
+        zones = stock_scanner.calculate_premium_discount_zones(
+            bars, trailing_top=216.0, trailing_bottom=63.0
+        )
+
+        self.assertAlmostEqual(zones["discount_bottom"], 63.0)
+        self.assertAlmostEqual(zones["discount_top"], 70.65)
+        self.assertAlmostEqual(zones["equilibrium"], 139.5)
+        self.assertAlmostEqual(zones["premium_bottom"], 208.35)
+        self.assertAlmostEqual(zones["premium_top"], 216.0)
+
     def test_summarize_swing_strength_counts_both_levels(self):
         import pandas as pd
 
