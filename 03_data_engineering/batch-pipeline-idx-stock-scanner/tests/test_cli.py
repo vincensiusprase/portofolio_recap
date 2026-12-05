@@ -63,6 +63,47 @@ class ScannerCliTests(unittest.TestCase):
         self.assertTrue((st_df["UT_Signal"] == 1).any())
         self.assertGreater(float(st_df["Close"].iloc[-1]), float(st_df["UT_Stop"].iloc[-1]))
 
+    def test_build_smc_summary_row_includes_supertrend_age_and_st_ut_confluence_bonus(self):
+        from datetime import datetime
+        import pandas as pd
+        import pytz
+
+        dates = pd.date_range("2026-11-01", periods=10, freq="D")
+        base = pd.DataFrame(
+            {
+                "Date": dates,
+                "Open": [100.0] * 10,
+                "High": [105.0] * 10,
+                "Low": [95.0] * 10,
+                "Close": [100.0] * 10,
+                "Volume": [1_000_000.0] * 10,
+                "ST_Trend": [1] * 10,
+                "ST_Line": [95.0] * 10,
+                "ST_Signal": [0] * 10,
+                "UT_Stop": [96.0] * 10,
+                "UT_Signal": [0] * 10,
+                "WT1": [-10.0] * 10,
+                "WT2": [-15.0] * 10,
+                "WT_Cross_Signal": [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            }
+        )
+        base.loc[9, "UT_Signal"] = 1
+
+        no_st_cross = base.copy()
+        with_st_cross = base.copy()
+        with_st_cross.loc[9, "ST_Signal"] = 1
+
+        tz = pytz.timezone("Asia/Jakarta")
+        exec_time = tz.localize(datetime(2026, 11, 10, 17, 0))
+
+        row_without = stock_scanner.build_smc_summary_row("TEST.JK", "IDXTEST", no_st_cross, exec_time)
+        row_with = stock_scanner.build_smc_summary_row("TEST.JK", "IDXTEST", with_st_cross, exec_time)
+
+        self.assertIsNone(row_without["supertrend_cross_age"])
+        self.assertEqual(row_with["supertrend_cross_age"], 0)
+        self.assertEqual(row_with["ut_bot_cross_age"], 0)
+        self.assertEqual(row_with["score"] - row_without["score"], 15)
+
     def test_summarize_swing_strength_counts_both_levels(self):
         import pandas as pd
 

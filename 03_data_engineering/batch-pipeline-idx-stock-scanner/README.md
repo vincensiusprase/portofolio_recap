@@ -69,7 +69,7 @@ Sebelum dihitung indikatornya, saham harus lolos seluruh syarat berikut (`passes
 - **Limit-move**: jumlah hari dengan perubahan harga harian $|\text{Close}_t / \text{Close}_{t-1} - 1| \ge 20\%$ dalam 20 hari terakhir maksimal 3 hari (`LIQUIDITY_MAX_LIMIT_MOVE_DAYS_20D = 3`).
 
 ### 2. UT Bot Alerts
-Parameter default: `UT_KEY_VALUE = 1.0`, `UT_ATR_PERIOD = 10` (`calculate_ut_bot`):
+Parameter default: `UT_KEY_VALUE = 3.0`, `UT_ATR_PERIOD = 10` (`calculate_ut_bot`):
 - Menghitung ATR Wilder (`calc_rma_atr(df, 10)`) dan jarak trailing stop $\text{nLoss} = a \times \text{xATR}$.
 - Menghitung `xATRTrailingStop` (`UT_Stop`) yang mengikuti `Close` secara dinamis ke atas saat harga di atas stop sebelumnya, dan ke bawah saat harga di bawah stop sebelumnya.
 - Sinyal crossover `UT_Signal`: `1` (`Buy`) saat `Close` memotong ke atas `UT_Stop` dan `Close > UT_Stop`; `-1` (`Sell`) saat `Close` memotong ke bawah `UT_Stop` dan `Close < UT_Stop`. `ut_bot_cross_age` mencatat jumlah bar sejak sinyal `Buy` terakhir, dan dianggap segar (`ut_bot_recent`) jika `ut_bot_cross_age <= 2` serta `Close > UT_Stop`.
@@ -78,7 +78,7 @@ Parameter default: `UT_KEY_VALUE = 1.0`, `UT_ATR_PERIOD = 10` (`calculate_ut_bot
 Parameter default: `ST_ATR_PERIOD = 10`, `ST_MULTIPLIER = 3.0`, `ST_CHANGE_ATR = True` (`calculate_supertrend`):
 - Sumber harga menggunakan `hl2` $= (\text{High} + \text{Low}) / 2$ dan ATR Wilder (`calc_rma_atr(df, 10)`).
 - Menghitung batas bawah `up` $= \text{hl2} - \text{Multiplier} \times \text{ATR}$ (tertahan naik jika `Close[i-1] > up[i-1]`) dan batas atas `dn` $= \text{hl2} + \text{Multiplier} \times \text{ATR}$ (tertahan turun jika `Close[i-1] < dn[i-1]`).
-- `ST_Trend` bernilai `1` (`UPTREND`) saat `Close > dn[i-1]` dari kondisi downtrend, dan `-1` (`DOWNTREND`) saat `Close < up[i-1]` dari kondisi uptrend. `supertrend_line` mengikuti `up` saat uptrend dan `dn` saat downtrend.
+- `ST_Trend` bernilai `1` (`UPTREND`) saat `Close > dn[i-1]` dari kondisi downtrend, dan `-1` (`DOWNTREND`) saat `Close < up[i-1]` dari kondisi uptrend. `supertrend_line` mengikuti `up` saat uptrend dan `dn` saat downtrend. `supertrend_cross_age` mencatat jumlah bar sejak sinyal `Buy` Supertrend terakhir.
 
 ### 4. WaveTrend Oscillator
 Parameter default: `WT_N1 = 10`, `WT_N2 = 21` (`calculate_wavetrend`):
@@ -126,6 +126,7 @@ Skor long-only dihitung dari penjumlahan bobot berikut (dibatasi `0`–`100`):
 | Bullish OB Active | Harga berada di dalam Bullish OB aktif | `+10` |
 | Volume Spike | `vol_ratio >= 1.5` | `+10` |
 | UT Bot Buy | `ut_bot_cross_age <= 2` dan `Close > UT_Stop` | `+5` |
+| Konfluensi ST & UT Bot Buy | Sinyal Buy Supertrend & UT Bot muncul bersamaan ($\le 2$ bar) | `+15` |
 | Penalti Risiko SL | `sl_pct > 10.0%` | `-10` |
 
 **Gate Eksekusi & Klasifikasi `action`**:

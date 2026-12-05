@@ -25,7 +25,7 @@ BQ_DATASET_ID = os.environ.get("BQ_DATASET_ID")
 BQ_TABLE_NAME = os.environ.get("BQ_TABLE_NAME")
 WIB_TZ = pytz.timezone("Asia/Jakarta")
 
-UT_KEY_VALUE = 1.0
+UT_KEY_VALUE = 3.0
 UT_ATR_PERIOD = 10
 ST_ATR_PERIOD = 10
 ST_MULTIPLIER = 3.0
@@ -76,6 +76,7 @@ BQ_SCHEMA = [
     {"name": "smc_status", "type": "STRING", "mode": "NULLABLE"},
     {"name": "wt_cross", "type": "STRING", "mode": "NULLABLE"},
     {"name": "ut_bot_signal", "type": "STRING", "mode": "NULLABLE"},
+    {"name": "supertrend_cross_age", "type": "INTEGER", "mode": "NULLABLE"},
     {"name": "ut_bot_cross_age", "type": "INTEGER", "mode": "NULLABLE"},
     {"name": "wt_cross_age", "type": "INTEGER", "mode": "NULLABLE"},
     {"name": "tp1_equilibrium", "type": "FLOAT", "mode": "NULLABLE"},
@@ -678,6 +679,7 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     price_zone = get_price_zone(price_today, zones)
     is_discount = price_today <= zones["discount_top"]
 
+    supertrend_cross_age = get_cross_age(df, "ST_Signal", target=1)
     ut_bot_cross_age = get_cross_age(df, "UT_Signal", target=1)
     wt_cross_age = get_cross_age(df, "WT_Cross_Signal", target=1)
 
@@ -704,16 +706,26 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     wt_cross_today = int(df["WT_Cross_Signal"].iloc[-1])
     wt_cross_bullish = wt_cross_today == 1
 
-    # Toleransi cross bullish WT dan UT Bot Buy maksimal 2 bar terakhir
+    # Toleransi cross bullish WT, Supertrend, dan UT Bot Buy maksimal 2 bar terakhir
     wt_cross_recent = (
         wt_cross_age is not None
         and wt_cross_age <= 2
         and wt1_today > wt2_today
     )
+    supertrend_recent = (
+        supertrend_cross_age is not None
+        and supertrend_cross_age <= 2
+        and trend == "UPTREND"
+    )
     ut_bot_recent = (
         ut_bot_cross_age is not None
         and ut_bot_cross_age <= 2
         and price_today > ut_stop_today
+    )
+    st_ut_confluence = (
+        supertrend_recent
+        and ut_bot_recent
+        and abs(supertrend_cross_age - ut_bot_cross_age) <= 2
     )
 
     # Rasio lonjakan volume 20 hari (variabel internal untuk konfirmasi momentum)
@@ -747,7 +759,8 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
 
     # --- SKOR 0-100 (long-only) ---
     # Bobot: Discount 30 + WT Cross segar 25 + Supertrend Uptrend 20 + Bullish OB 10
-    #        + Volume Spike (>=1.5x) 10 + UT Bot Buy 5 - Penalti SL > 10% (-10)
+    #        + Volume Spike (>=1.5x) 10 + UT Bot Buy 5 + Bonus ST & UT Buy bareng 15
+    #        - Penalti SL > 10% (-10)
     score = 0
     score += 30 if is_discount else 0
     score += 25 if wt_cross_recent else 0
@@ -755,6 +768,7 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     score += 10 if bull_ob_active else 0
     score += 10 if vol_ratio >= 1.5 else 0
     score += 5 if ut_bot_recent else 0
+    score += 15 if st_ut_confluence else 0
     if sl_pct > MAX_SL_TOLERANCE_PCT:
         score -= 10
     score = int(max(0, min(100, score)))
@@ -797,6 +811,7 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
         "smc_status": smc_status,
         "wt_cross": "Bullish" if wt_cross_bullish else ("Bearish" if wt_cross_today == -1 else "None"),
         "ut_bot_signal": "Buy" if ut_signal_today == 1 else ("Sell" if ut_signal_today == -1 else "None"),
+        "supertrend_cross_age": supertrend_cross_age,
         "ut_bot_cross_age": ut_bot_cross_age,
         "wt_cross_age": wt_cross_age,
         "tp1_equilibrium": tp1_equilibrium,
