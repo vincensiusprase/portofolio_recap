@@ -42,6 +42,27 @@ class ScannerCliTests(unittest.TestCase):
         self.assertAlmostEqual(zones["premium_bottom"], 208.35)
         self.assertAlmostEqual(zones["premium_top"], 216.0)
 
+    def test_calculate_ut_bot_and_supertrend_detect_trend_and_signals(self):
+        import pandas as pd
+
+        bars = pd.DataFrame(
+            {
+                "Open": [100, 99, 98, 97, 96, 95, 96, 98, 102, 106, 110, 114, 118, 122],
+                "High": [101, 100, 99, 98, 97, 96, 98, 100, 104, 108, 112, 116, 120, 124],
+                "Low": [99, 98, 97, 96, 95, 94, 95, 97, 100, 104, 108, 112, 116, 120],
+                "Close": [100, 99, 98, 97, 96, 95, 97, 99, 103, 107, 111, 115, 119, 123],
+            }
+        )
+
+        ut_df = stock_scanner.calculate_ut_bot(bars.copy(), key_value=1.0, atr_period=3)
+        st_df = stock_scanner.calculate_supertrend(ut_df, periods=3, multiplier=2.0)
+
+        self.assertIn("UT_Stop", st_df.columns)
+        self.assertIn("UT_Signal", st_df.columns)
+        self.assertEqual(int(st_df["ST_Trend"].iloc[-1]), 1)
+        self.assertTrue((st_df["UT_Signal"] == 1).any())
+        self.assertGreater(float(st_df["Close"].iloc[-1]), float(st_df["UT_Stop"].iloc[-1]))
+
     def test_summarize_swing_strength_counts_both_levels(self):
         import pandas as pd
 

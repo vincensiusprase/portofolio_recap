@@ -25,8 +25,11 @@ BQ_DATASET_ID = os.environ.get("BQ_DATASET_ID")
 BQ_TABLE_NAME = os.environ.get("BQ_TABLE_NAME")
 WIB_TZ = pytz.timezone("Asia/Jakarta")
 
-OTT_PERIOD = 2
-OTT_PERCENT = 1.4
+UT_KEY_VALUE = 1.0
+UT_ATR_PERIOD = 10
+ST_ATR_PERIOD = 10
+ST_MULTIPLIER = 3.0
+ST_CHANGE_ATR = True
 WT_N1 = 10
 WT_N2 = 21
 INTERNAL_SWING_LENGTH = 5
@@ -34,9 +37,6 @@ SWING_LENGTH = 50
 OB_FILTER_ATR_PERIOD = 200
 ATR_PERIOD_TP = 14
 ATR_MULTIPLIER_TP = 2.0
-TL_LENGTH = 14
-TL_MULT = 1.0
-TL_CALC_METHOD = "Atr"
 
 # Filter likuiditas pra-eksekusi (nilai transaksi dalam IDR, harga IDX dalam IDR).
 # Minimal harga 60.0 untuk menghindari saham papan pemantauan khusus / FCA (< Rp50).
@@ -54,12 +54,12 @@ BQ_SCHEMA = [
     {"name": "created_at", "type": "TIMESTAMP", "mode": "REQUIRED"},
     {"name": "sector", "type": "STRING", "mode": "NULLABLE"},
     {"name": "ticker", "type": "STRING", "mode": "NULLABLE"},
-    {"name": "trend_ott", "type": "STRING", "mode": "NULLABLE"},
+    {"name": "supertrend_trend", "type": "STRING", "mode": "NULLABLE"},
     {"name": "wave_trend", "type": "STRING", "mode": "NULLABLE"},
     {"name": "structure_bias", "type": "STRING", "mode": "NULLABLE"},
     {"name": "price_today", "type": "FLOAT", "mode": "NULLABLE"},
-    {"name": "var_mavg", "type": "FLOAT", "mode": "NULLABLE"},
-    {"name": "ott_line", "type": "FLOAT", "mode": "NULLABLE"},
+    {"name": "supertrend_line", "type": "FLOAT", "mode": "NULLABLE"},
+    {"name": "ut_bot_stop", "type": "FLOAT", "mode": "NULLABLE"},
     {"name": "wt1", "type": "FLOAT", "mode": "NULLABLE"},
     {"name": "wt2", "type": "FLOAT", "mode": "NULLABLE"},
     {"name": "wt_delta", "type": "FLOAT", "mode": "NULLABLE"},
@@ -75,7 +75,8 @@ BQ_SCHEMA = [
     {"name": "discount_bottom", "type": "FLOAT", "mode": "NULLABLE"},
     {"name": "smc_status", "type": "STRING", "mode": "NULLABLE"},
     {"name": "wt_cross", "type": "STRING", "mode": "NULLABLE"},
-    {"name": "ott_cross_age", "type": "INTEGER", "mode": "NULLABLE"},
+    {"name": "ut_bot_signal", "type": "STRING", "mode": "NULLABLE"},
+    {"name": "ut_bot_cross_age", "type": "INTEGER", "mode": "NULLABLE"},
     {"name": "wt_cross_age", "type": "INTEGER", "mode": "NULLABLE"},
     {"name": "tp1_equilibrium", "type": "FLOAT", "mode": "NULLABLE"},
     {"name": "tp2_premium", "type": "FLOAT", "mode": "NULLABLE"},
@@ -204,63 +205,104 @@ def save_to_bigquery(df_data, dataset_id, table_name):
         raise
 
 
-def calculate_ott(df, length=2, percent=1.4):
-    src = df["Close"].values
+def calc_rma_atr(df, period):
+    """Wilder's RMA ATR matching Pine Script ta.atr(period)."""
+    hl = df["High"] - df["Low"]
+    hc = (df["High"] - df["Close"].shift(1)).abs()
+    lc = (df["Low"] - df["Close"].shift(1)).abs()
+    tr = pd.concat([hl, hc, lc], axis=1).max(axis=1)
+    return tr.ewm(alpha=1.0 / period, adjust=False).mean()
+
+
+def calculate_ut_bot(df, key_value=UT_KEY_VALUE, atr_period=UT_ATR_PERIOD):
+    """UT Bot Alerts: ATR trailing stop + crossover Buy/Sell signals."""
+    src = df["Close"].to_numpy(dtype=float)
+    x_atr = calc_rma_atr(df, atr_period).to_numpy(dtype=float)
+    n_loss = key_value * x_atr
     n = len(src)
 
-    valpha = 2 / (length + 1)
-    change = np.diff(src, prepend=src[0])
-    vud1 = np.where(change > 0, change, 0)
-    vdd1 = np.where(change < 0, -change, 0)
+    trailing_stop = np.zeros(n, dtype=float)
+    pos = np.zeros(n, dtype=int)
+    ut_signal = np.zeros(n, dtype=int)
 
-    vUD = pd.Series(vud1).rolling(window=9, min_periods=1).sum().values
-    vDD = pd.Series(vdd1).rolling(window=9, min_periods=1).sum().values
+    for i in range(n):
+        prev_stop = trailing_stop[i - 1] if i > 0 else 0.0
+        prev_src = src[i - 1] if i > 0 else src[0]
 
-    denominator = vUD + vDD
-    vCMO = np.where(denominator != 0, (vUD - vDD) / denominator, 0)
-
-    VAR = np.zeros(n)
-    VAR[0] = src[0]
-    for i in range(1, n):
-        VAR[i] = (valpha * abs(vCMO[i]) * src[i]) + (1 - valpha * abs(vCMO[i])) * VAR[i - 1]
-
-    longStop = np.zeros(n)
-    shortStop = np.zeros(n)
-    direction = np.ones(n)
-    MT = np.zeros(n)
-
-    for i in range(1, n):
-        fark = VAR[i] * percent * 0.01
-        ls = VAR[i] - fark
-        ss = VAR[i] + fark
-
-        longStop[i] = max(ls, longStop[i - 1]) if VAR[i] > longStop[i - 1] else ls
-        shortStop[i] = min(ss, shortStop[i - 1]) if VAR[i] < shortStop[i - 1] else ss
-
-        prev_dir = direction[i - 1]
-        if prev_dir == -1 and VAR[i] > shortStop[i - 1]:
-            curr_dir = 1
-        elif prev_dir == 1 and VAR[i] < longStop[i - 1]:
-            curr_dir = -1
+        if src[i] > prev_stop and prev_src > prev_stop:
+            trailing_stop[i] = max(prev_stop, src[i] - n_loss[i])
+        elif src[i] < prev_stop and prev_src < prev_stop:
+            trailing_stop[i] = min(prev_stop, src[i] + n_loss[i])
+        elif src[i] > prev_stop:
+            trailing_stop[i] = src[i] - n_loss[i]
         else:
-            curr_dir = prev_dir
+            trailing_stop[i] = src[i] + n_loss[i]
 
-        direction[i] = curr_dir
-        MT[i] = longStop[i] if curr_dir == 1 else shortStop[i]
+        if i > 0:
+            if prev_src < prev_stop and src[i] > prev_stop:
+                pos[i] = 1
+            elif prev_src > prev_stop and src[i] < prev_stop:
+                pos[i] = -1
+            else:
+                pos[i] = pos[i - 1]
 
-    OTT_base = np.where(VAR > MT, MT * (200 + percent) / 200, MT * (200 - percent) / 200)
+            above = prev_src <= prev_stop and src[i] > trailing_stop[i]
+            below = prev_src >= prev_stop and src[i] < trailing_stop[i]
+            if src[i] > trailing_stop[i] and above:
+                ut_signal[i] = 1
+            elif src[i] < trailing_stop[i] and below:
+                ut_signal[i] = -1
 
-    df["VAR"] = VAR
-    df["OTT"] = pd.Series(OTT_base).shift(2).values
+    df["UT_Stop"] = trailing_stop
+    df["UT_Pos"] = pos
+    df["UT_Signal"] = ut_signal
+    return df
 
-    cross_signal = np.zeros(n)
-    for i in range(1, n):
-        if VAR[i - 1] <= df["OTT"].iloc[i - 1] and VAR[i] > df["OTT"].iloc[i]:
-            cross_signal[i] = 1
-        elif VAR[i - 1] >= df["OTT"].iloc[i - 1] and VAR[i] < df["OTT"].iloc[i]:
-            cross_signal[i] = -1
 
-    df["OTT_Cross"] = cross_signal
+def calculate_supertrend(df, periods=ST_ATR_PERIOD, multiplier=ST_MULTIPLIER, change_atr=ST_CHANGE_ATR):
+    """Supertrend using hl2 source and Wilder RMA (or SMA) ATR."""
+    src = ((df["High"] + df["Low"]) / 2.0).to_numpy(dtype=float)
+    closes = df["Close"].to_numpy(dtype=float)
+    atr = (calc_rma_atr(df, periods) if change_atr else calc_atr(df, periods)).to_numpy(dtype=float)
+    n = len(df)
+
+    up = np.zeros(n, dtype=float)
+    dn = np.zeros(n, dtype=float)
+    trend = np.ones(n, dtype=int)
+    st_line = np.zeros(n, dtype=float)
+    st_signal = np.zeros(n, dtype=int)
+
+    for i in range(n):
+        up_val = src[i] - multiplier * atr[i]
+        dn_val = src[i] + multiplier * atr[i]
+
+        if i > 0:
+            up_prev = up[i - 1]
+            dn_prev = dn[i - 1]
+            up[i] = max(up_val, up_prev) if closes[i - 1] > up_prev else up_val
+            dn[i] = min(dn_val, dn_prev) if closes[i - 1] < dn_prev else dn_val
+
+            prev_trend = trend[i - 1]
+            if prev_trend == -1 and closes[i] > dn_prev:
+                trend[i] = 1
+            elif prev_trend == 1 and closes[i] < up_prev:
+                trend[i] = -1
+            else:
+                trend[i] = prev_trend
+
+            if trend[i] == 1 and prev_trend == -1:
+                st_signal[i] = 1
+            elif trend[i] == -1 and prev_trend == 1:
+                st_signal[i] = -1
+        else:
+            up[i] = up_val
+            dn[i] = dn_val
+
+        st_line[i] = up[i] if trend[i] == 1 else dn[i]
+
+    df["ST_Trend"] = trend
+    df["ST_Line"] = st_line
+    df["ST_Signal"] = st_signal
     return df
 
 
@@ -579,78 +621,6 @@ def get_price_zone(price, zones):
     return "🟡 Menuju Discount"
 
 
-def calculate_trendlines(df, length=14, mult=1.0, calc_method="Atr"):
-    n = len(df)
-    closes = df["Close"].values
-    highs = df["High"].values
-    lows = df["Low"].values
-
-    ph_arr = np.full(n, np.nan)
-    pl_arr = np.full(n, np.nan)
-    for i in range(length, n - length):
-        window_high = highs[i - length: i + length + 1]
-        window_low = lows[i - length: i + length + 1]
-        if highs[i] == np.max(window_high):
-            ph_arr[i + length] = highs[i]
-        if lows[i] == np.min(window_low):
-            pl_arr[i + length] = lows[i]
-
-    if calc_method == "Atr":
-        atr_series = calc_atr(df, length).values
-        slope_arr = atr_series / length * mult
-    else:
-        slope_arr = pd.Series(closes).rolling(window=length, min_periods=1).std().values / length * mult
-
-    upper, lower = 0.0, 0.0
-    slope_ph, slope_pl = 0.0, 0.0
-    upos, dnos = 0, 0
-
-    tl_upper = np.zeros(n)
-    tl_lower = np.zeros(n)
-    tl_upos = np.zeros(n)
-    tl_dnos = np.zeros(n)
-    tl_breakout = np.zeros(n)
-
-    for i in range(n):
-        sl = slope_arr[i]
-        if not np.isnan(ph_arr[i]):
-            slope_ph = sl
-        if not np.isnan(pl_arr[i]):
-            slope_pl = sl
-
-        upper = ph_arr[i] if not np.isnan(ph_arr[i]) else upper - slope_ph
-        lower = pl_arr[i] if not np.isnan(pl_arr[i]) else lower + slope_pl
-
-        tl_upper[i] = upper - slope_ph * length
-        tl_lower[i] = lower + slope_pl * length
-
-        prev_upos, prev_dnos = upos, dnos
-
-        if not np.isnan(ph_arr[i]):
-            upos = 0
-        elif closes[i] > tl_upper[i]:
-            upos = 1
-
-        if not np.isnan(pl_arr[i]):
-            dnos = 0
-        elif closes[i] < tl_lower[i]:
-            dnos = 1
-
-        tl_upos[i], tl_dnos[i] = upos, dnos
-
-        if upos > prev_upos:
-            tl_breakout[i] = 1
-        elif dnos > prev_dnos:
-            tl_breakout[i] = -1
-
-    df["TL_Upper"] = tl_upper
-    df["TL_Lower"] = tl_lower
-    df["TL_UPos"] = tl_upos
-    df["TL_DNos"] = tl_dnos
-    df["TL_Breakout"] = tl_breakout
-    return df
-
-
 def passes_liquidity_filter(df, execution_time):
     """Filter pra-eksekusi: tolak saham tidak liquid. Return (lolos, alasan)."""
     if "Volume" not in df.columns:
@@ -695,18 +665,20 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
         all_obs = active_obs
 
     price_today = float(df["Close"].iloc[-1])
-    var_today = float(df["VAR"].iloc[-1])
-    ott_today = float(df["OTT"].iloc[-1])
+    st_trend_val = int(df["ST_Trend"].iloc[-1])
+    st_line_today = float(df["ST_Line"].iloc[-1])
+    ut_stop_today = float(df["UT_Stop"].iloc[-1])
+    ut_signal_today = int(df["UT_Signal"].iloc[-1])
     wt1_today = float(df["WT1"].iloc[-1])
     wt2_today = float(df["WT2"].iloc[-1])
-    trend = "UPTREND" if var_today > ott_today else "DOWNTREND"
+    trend = "UPTREND" if st_trend_val == 1 else "DOWNTREND"
 
     zones = calculate_premium_discount_zones(df)
     swing_strength = calculate_swing_strength(df)
     price_zone = get_price_zone(price_today, zones)
     is_discount = price_today <= zones["discount_top"]
 
-    ott_cross_age = get_cross_age(df, "OTT_Cross", target=1)
+    ut_bot_cross_age = get_cross_age(df, "UT_Signal", target=1)
     wt_cross_age = get_cross_age(df, "WT_Cross_Signal", target=1)
 
     tp1_equilibrium = round(float(zones["equilibrium"]), 2)
@@ -729,15 +701,19 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     bull_fvg_active = len(bullish_fvg) > 0 and any(fvg["bottom"] <= price_today <= fvg["top"] for fvg in bullish_fvg)
     bear_fvg_active = len(bearish_fvg) > 0 and any(fvg["bottom"] <= price_today <= fvg["top"] for fvg in bearish_fvg)
 
-    tl_breakout_today = int(df["TL_Breakout"].iloc[-1])
     wt_cross_today = int(df["WT_Cross_Signal"].iloc[-1])
     wt_cross_bullish = wt_cross_today == 1
 
-    # Toleransi cross bullish WT maksimal 2 bar terakhir selama WT1 masih > WT2
+    # Toleransi cross bullish WT dan UT Bot Buy maksimal 2 bar terakhir
     wt_cross_recent = (
         wt_cross_age is not None
         and wt_cross_age <= 2
         and wt1_today > wt2_today
+    )
+    ut_bot_recent = (
+        ut_bot_cross_age is not None
+        and ut_bot_cross_age <= 2
+        and price_today > ut_stop_today
     )
 
     # Rasio lonjakan volume 20 hari (variabel internal untuk konfirmasi momentum)
@@ -770,20 +746,20 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
         smc_status = "🔴 Bearish FVG Active"
 
     # --- SKOR 0-100 (long-only) ---
-    # Bobot: Discount 30 + WT Cross segar 25 + Uptrend OTT 20 + Bullish OB 10
-    #        + Volume Spike (>=1.5x) 10 + Breakout Trendline 5 - Penalti SL > 10% (-10)
+    # Bobot: Discount 30 + WT Cross segar 25 + Supertrend Uptrend 20 + Bullish OB 10
+    #        + Volume Spike (>=1.5x) 10 + UT Bot Buy 5 - Penalti SL > 10% (-10)
     score = 0
     score += 30 if is_discount else 0
     score += 25 if wt_cross_recent else 0
     score += 20 if trend == "UPTREND" else 0
     score += 10 if bull_ob_active else 0
     score += 10 if vol_ratio >= 1.5 else 0
-    score += 5 if tl_breakout_today == 1 else 0
+    score += 5 if ut_bot_recent else 0
     if sl_pct > MAX_SL_TOLERANCE_PCT:
         score -= 10
     score = int(max(0, min(100, score)))
 
-    # Gate eksekusi: Discount + WT Cross segar + (Uptrend ATAU Volume Spike >= 1.5x)
+    # Gate eksekusi: Discount + WT Cross segar + (Supertrend Uptrend ATAU Volume Spike >= 1.5x)
     if is_discount and wt_cross_recent and (trend == "UPTREND" or vol_ratio >= 1.5):
         if score >= 80 and sl_pct <= MAX_SL_TOLERANCE_PCT:
             action = "🔥 SNIPER BUY"
@@ -802,12 +778,12 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
         "created_at": execution_time,
         "sector": sector_name,
         "ticker": ticker,
-        "trend_ott": trend,
+        "supertrend_trend": trend,
         "wave_trend": "Bullish" if wt1_today > wt2_today else "Bearish",
-        "structure_bias": "Bullish" if (var_today > ott_today and (wt1_today > wt2_today or tl_breakout_today == 1)) else "Bearish" if (var_today < ott_today and (wt1_today < wt2_today or tl_breakout_today == -1)) else "Neutral",
+        "structure_bias": "Bullish" if (trend == "UPTREND" and (wt1_today > wt2_today or ut_signal_today == 1)) else "Bearish" if (trend == "DOWNTREND" and (wt1_today < wt2_today or ut_signal_today == -1)) else "Neutral",
         "price_today": float(price_today),
-        "var_mavg": round(var_today, 2),
-        "ott_line": round(ott_today, 2),
+        "supertrend_line": round(st_line_today, 2),
+        "ut_bot_stop": round(ut_stop_today, 2),
         "wt1": round(wt1_today, 2),
         "wt2": round(wt2_today, 2),
         "wt_delta": round(wt1_today - wt2_today, 2),
@@ -820,7 +796,8 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
         "discount_bottom": round(zones["discount_bottom"], 2),
         "smc_status": smc_status,
         "wt_cross": "Bullish" if wt_cross_bullish else ("Bearish" if wt_cross_today == -1 else "None"),
-        "ott_cross_age": ott_cross_age,
+        "ut_bot_signal": "Buy" if ut_signal_today == 1 else ("Sell" if ut_signal_today == -1 else "None"),
+        "ut_bot_cross_age": ut_bot_cross_age,
         "wt_cross_age": wt_cross_age,
         "tp1_equilibrium": tp1_equilibrium,
         "tp2_premium": tp2_premium,
@@ -895,7 +872,8 @@ def analyze_sector(sector_name, ticker_list, execution_time=None):
                 continue
 
             df["ATR_14"] = calc_atr(df, ATR_PERIOD_TP)
-            df = calculate_ott(df, length=OTT_PERIOD, percent=OTT_PERCENT)
+            df = calculate_ut_bot(df, key_value=UT_KEY_VALUE, atr_period=UT_ATR_PERIOD)
+            df = calculate_supertrend(df, periods=ST_ATR_PERIOD, multiplier=ST_MULTIPLIER, change_atr=ST_CHANGE_ATR)
             df = calculate_wavetrend(df, n1=WT_N1, n2=WT_N2)
 
             atr_200 = calc_atr(df, OB_FILTER_ATR_PERIOD)
@@ -912,7 +890,6 @@ def analyze_sector(sector_name, ticker_list, execution_time=None):
             active_obs = [o for o in all_obs if o["active"]]
             active_fvg = [f for f in detect_fvg(df) if f["active"]]
 
-            df = calculate_trendlines(df, length=TL_LENGTH, mult=TL_MULT, calc_method=TL_CALC_METHOD)
             row = build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=active_obs, active_fvg=active_fvg, all_obs=all_obs)
             results.append(row)
 
