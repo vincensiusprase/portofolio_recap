@@ -120,8 +120,8 @@ Skor long-only dihitung dari penjumlahan bobot berikut (dibatasi `0`–`100`):
 
 | Komponen | Kondisi | Poin |
 | --- | --- | --- |
-| Zona Discount | `price_today <= discount_top` | `+30` |
-| WT Cross Segar | `wt_cross_age <= 2` dan `WT1 > WT2` | `+25` |
+| Zona Discount | `price_today <= discount_top` (atau `Menuju Discount` di bawah `eq_bottom`: `+15`) | `+30` / `+15` |
+| WT Cross Bullish | `wt_cross_age <= 2` dan `WT1 > WT2` (atau `wt_cross_age <= 5` dan `WT1 > WT2`: `+15`) | `+25` / `+15` |
 | Supertrend Uptrend | `ST_Trend == 1` (`UPTREND`) | `+20` |
 | Bullish OB Active | Harga berada di dalam Bullish OB aktif | `+10` |
 | Volume Spike | `vol_ratio >= 1.5` | `+10` |
@@ -130,11 +130,14 @@ Skor long-only dihitung dari penjumlahan bobot berikut (dibatasi `0`–`100`):
 | Penalti Risiko SL | `sl_pct > 10.0%` | `-10` |
 
 **Gate Eksekusi & Klasifikasi `action`**:
-- Syarat masuk kandidat aktif: `is_discount` **AND** `wt_cross_recent` **AND** (`UPTREND` **OR** `vol_ratio >= 1.5`).
+- Syarat masuk kandidat aktif:
+  - **Area entry**: `is_discount` **OR** `bull_ob_active` **OR** (`is_near_discount` **AND** `UPTREND`)
+  - **Konfirmasi momentum**: `wt_cross_recent` (`<= 2` bar) **OR** `wt_bullish_momentum` (`<= 5` bar) **OR** `ut_bot_recent` **OR** `supertrend_recent`
 - Jika memenuhi gate:
   - `score >= 80` dan `sl_pct <= 10.0%` → `🔥 SNIPER BUY`
-  - `score >= 60` → `🟢 BUY`
-  - selainnya → `🟡 WATCH`
+  - `score >= 65` → `🟢 BUY`
+  - `score >= 50` → `🟡 WATCH`
+  - selainnya → `⏳ WAIT`
 - Jika tidak memenuhi gate → `⏳ WAIT`
 - Tingkat `confidence`: `High` (`score >= 80`), `Medium` (`score >= 60`), `Low` (`< 60`).
 

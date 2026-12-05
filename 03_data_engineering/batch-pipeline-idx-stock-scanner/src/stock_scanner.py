@@ -678,6 +678,7 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     swing_strength = calculate_swing_strength(df)
     price_zone = get_price_zone(price_today, zones)
     is_discount = price_today <= zones["discount_top"]
+    is_near_discount = (not is_discount) and (price_today < zones["eq_bottom"])
 
     supertrend_cross_age = get_cross_age(df, "ST_Signal", target=1)
     ut_bot_cross_age = get_cross_age(df, "UT_Signal", target=1)
@@ -706,10 +707,16 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
     wt_cross_today = int(df["WT_Cross_Signal"].iloc[-1])
     wt_cross_bullish = wt_cross_today == 1
 
-    # Toleransi cross bullish WT, Supertrend, dan UT Bot Buy maksimal 2 bar terakhir
+    # Toleransi cross bullish WT, Supertrend, dan UT Bot Buy
     wt_cross_recent = (
         wt_cross_age is not None
         and wt_cross_age <= 2
+        and wt1_today > wt2_today
+    )
+    wt_bullish_momentum = (
+        not wt_cross_recent
+        and wt_cross_age is not None
+        and wt_cross_age <= 5
         and wt1_today > wt2_today
     )
     supertrend_recent = (
@@ -758,12 +765,20 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
         smc_status = "🔴 Bearish FVG Active"
 
     # --- SKOR 0-100 (long-only) ---
-    # Bobot: Discount 30 + WT Cross segar 25 + Supertrend Uptrend 20 + Bullish OB 10
-    #        + Volume Spike (>=1.5x) 10 + UT Bot Buy 5 + Bonus ST & UT Buy bareng 15
-    #        - Penalti SL > 10% (-10)
+    # Bobot: Discount 30 (atau Menuju Discount 15) + WT Cross segar 25 (atau <=5 bar 15)
+    #        + Supertrend Uptrend 20 + Bullish OB 10 + Volume Spike (>=1.5x) 10
+    #        + UT Bot Buy 5 + Bonus ST & UT Buy bareng 15 - Penalti SL > 10% (-10)
     score = 0
-    score += 30 if is_discount else 0
-    score += 25 if wt_cross_recent else 0
+    if is_discount:
+        score += 30
+    elif is_near_discount:
+        score += 15
+
+    if wt_cross_recent:
+        score += 25
+    elif wt_bullish_momentum:
+        score += 15
+
     score += 20 if trend == "UPTREND" else 0
     score += 10 if bull_ob_active else 0
     score += 10 if vol_ratio >= 1.5 else 0
@@ -773,14 +788,18 @@ def build_smc_summary_row(ticker, sector_name, df, execution_time, active_obs=No
         score -= 10
     score = int(max(0, min(100, score)))
 
-    # Gate eksekusi: Discount + WT Cross segar + (Supertrend Uptrend ATAU Volume Spike >= 1.5x)
-    if is_discount and wt_cross_recent and (trend == "UPTREND" or vol_ratio >= 1.5):
+    # Gate eksekusi: (Discount / Bullish OB / Menuju Discount + Uptrend) + Konfirmasi momentum
+    in_entry_area = is_discount or bull_ob_active or (is_near_discount and trend == "UPTREND")
+    has_momentum = wt_cross_recent or wt_bullish_momentum or ut_bot_recent or supertrend_recent
+    if in_entry_area and has_momentum:
         if score >= 80 and sl_pct <= MAX_SL_TOLERANCE_PCT:
             action = "🔥 SNIPER BUY"
-        elif score >= 60:
+        elif score >= 65:
             action = "🟢 BUY"
-        else:
+        elif score >= 50:
             action = "🟡 WATCH"
+        else:
+            action = "⏳ WAIT"
     else:
         action = "⏳ WAIT"
 

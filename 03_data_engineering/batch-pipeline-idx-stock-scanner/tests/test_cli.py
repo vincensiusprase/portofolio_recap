@@ -104,6 +104,48 @@ class ScannerCliTests(unittest.TestCase):
         self.assertEqual(row_with["ut_bot_cross_age"], 0)
         self.assertEqual(row_with["score"] - row_without["score"], 15)
 
+    def test_near_discount_with_bullish_ob_and_wt_momentum_reaches_watch(self):
+        from datetime import datetime
+        import pandas as pd
+        import pytz
+
+        dates = pd.date_range("2026-11-01", periods=10, freq="D")
+        df = pd.DataFrame(
+            {
+                "Date": dates,
+                "Open": [100.0] * 10,
+                "High": [200.0] + [130.0] * 9,
+                "Low": [80.0] * 10,
+                "Close": [110.0] * 10,
+                "Volume": [1_000_000.0] * 10,
+                "ST_Trend": [-1] * 10,
+                "ST_Line": [130.0] * 10,
+                "ST_Signal": [0] * 10,
+                "UT_Stop": [120.0] * 10,
+                "UT_Signal": [0] * 10,
+                "WT1": [-10.0] * 10,
+                "WT2": [-15.0] * 10,
+                "WT_Cross_Signal": [0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+            }
+        )
+        obs = [{"type": "Bullish", "ob_low": 105.0, "ob_high": 115.0, "ob_idx": 5, "active": True, "scope": "int"}]
+        tz = pytz.timezone("Asia/Jakarta")
+        exec_time = tz.localize(datetime(2026, 11, 10, 17, 0))
+
+        with patch("src.stock_scanner.calculate_swing_strength", return_value={
+            "swing_high_type": "Strong High",
+            "swing_high_price": 200.0,
+            "swing_low_type": "Weak Low",
+            "swing_low_price": 80.0,
+        }):
+            row = stock_scanner.build_smc_summary_row("TEST.JK", "IDXTEST", df, exec_time, active_obs=obs, all_obs=obs)
+
+        # Near discount (+15) + WT <= 5 bars (+15) + Bullish OB (+10) = 40 -> WAIT;
+        # verify partial points are awarded instead of 0
+        self.assertEqual(row["score"], 40)
+        self.assertEqual(row["price_zone"], "🟡 Menuju Discount")
+        self.assertEqual(row["action"], "⏳ WAIT")
+
     def test_summarize_swing_strength_counts_both_levels(self):
         import pandas as pd
 
